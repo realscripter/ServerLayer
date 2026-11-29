@@ -506,7 +506,7 @@ final class ClientContent {
             if (timedOut) {
                 cancelDownload();
                 if (minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
-                if (minecraft.player != null) minecraft.player.sendOverlayMessage(Component.literal("ServerLayer download timed out"));
+                if (minecraft.player != null) minecraft.player.sendOverlayMessage(Component.literal(promptText("ServerLayer download timed out", "De ServerLayer-download duurde te lang")));
                 return;
             }
         }
@@ -643,28 +643,33 @@ final class ClientContent {
         int x = (width - bar) / 2;
         int total = data == null ? 0 : data.length;
         int filled = total == 0 ? 0 : bar * received / total;
-        graphics.centeredText(font, complete && total > 0 ? "Server content loaded" : "Loading server content", width / 2, y - 12, 0xFFFFFFFF);
+        graphics.centeredText(font, complete && total > 0 ? promptText("Server content loaded", "Serverinhoud geladen") : promptText("Loading server content", "Serverinhoud laden"), width / 2, y - 12, 0xFFFFFFFF);
         graphics.fill(x, y, x + bar, y + 3, 0xFF343434);
         graphics.fill(x, y, x + filled, y + 3, 0xFFB0E3F3);
-        String progress = total == 0 ? "Requesting server content..." :
+        String progress = total == 0 ? promptText("Requesting server content...", "Serverinhoud opvragen…") :
             String.format(Locale.ROOT, "%.4f MB / %.4f MB", received / 1_000_000.0, total / 1_000_000.0);
         graphics.centeredText(font, progress, width / 2, y + 8, 0xFFD1D9E0);
+    }
+
+    // Keep consent wording local to the mod, outside resource-pack language overrides.
+    private static String promptText(String english, String dutch) {
+        return "nl_nl".equals(Minecraft.getInstance().getLanguageManager().getSelected()) ? dutch : english;
     }
 
     private final class ConsentScreen extends net.minecraft.client.gui.screens.Screen {
         private final java.util.List<String> lines = explanation();
         private final String size = String.format(Locale.ROOT, "%.1f KB", offeredSize / 1000.0);
 
-        ConsentScreen() { super(Component.literal("Server content")); }
+        ConsentScreen() { super(Component.literal(promptText("Server content", "Serverinhoud"))); }
 
         @Override protected void init() {
             int buttonWidth = Math.max(1, Math.min(126, (width - 24) / 2));
             int middle = width / 2;
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
-                Component.literal("Accept download"), button -> acceptOffer())
+                Component.literal(promptText("Accept download", "Download toestaan")), button -> acceptOffer())
                 .bounds(middle - buttonWidth - 4, buttonsY(), buttonWidth, 20).build());
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
-                Component.literal("Skip"), button -> onClose())
+                Component.literal(promptText("Skip", "Overslaan")), button -> onClose())
                 .bounds(middle + 4, buttonsY(), buttonWidth, 20).build());
         }
 
@@ -672,14 +677,14 @@ final class ClientContent {
 
         private java.util.List<String> explanation() {
             var lines = new java.util.ArrayList<String>();
-            lines.add("Adds menus, buttons and images.");
-            if ((offeredFlags & ContentWire.HUD) != 0) lines.add("Shows information on your screen.");
-            if ((offeredFlags & ContentWire.CAMERA) != 0) lines.add("Can play visual effects like blur.");
-            if ((offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0) lines.add("Moves Disconnect to the bottom right.");
-            if ((offeredFlags & ContentWire.FEEDBACK) != 0) lines.add("Shows notices and plays alerts.");
-            if ((offeredFlags & ContentWire.MUSIC) != 0) lines.add("Can play background music.");
-            if ((offeredFlags & ContentWire.PARTICLES) != 0) lines.add("Shows particles around your player.");
-            if ((offeredFlags & ContentWire.POSITIONAL_SOUND) != 0) lines.add("Can play short sounds nearby.");
+            lines.add(promptText("Adds menus, buttons and images.", "Voegt menu’s, knoppen en afbeeldingen toe."));
+            if ((offeredFlags & ContentWire.HUD) != 0) lines.add(promptText("Shows information on your screen.", "Toont informatie op je scherm."));
+            if ((offeredFlags & ContentWire.CAMERA) != 0) lines.add(promptText("Can play visual effects like blur.", "Kan je beeld tijdelijk vervagen."));
+            if ((offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0) lines.add(promptText("Moves Disconnect to the bottom right.", "Verplaatst de knop Verbinding verbreken naar rechtsonder."));
+            if ((offeredFlags & ContentWire.FEEDBACK) != 0) lines.add(promptText("Shows notices and plays alerts.", "Toont meldingen en speelt meldingsgeluiden af."));
+            if ((offeredFlags & ContentWire.MUSIC) != 0) lines.add(promptText("Can play background music.", "Kan achtergrondmuziek afspelen."));
+            if ((offeredFlags & ContentWire.PARTICLES) != 0) lines.add(promptText("Shows particles around your player.", "Toont deeltjeseffecten rond je speler."));
+            if ((offeredFlags & ContentWire.POSITIONAL_SOUND) != 0) lines.add(promptText("Can play short sounds nearby.", "Kan korte geluiden in je buurt afspelen."));
             return lines;
         }
 
@@ -702,7 +707,7 @@ final class ClientContent {
 
         @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
             super.extractRenderState(graphics, mouseX, mouseY, tick);
-            String heading = "Download server content?";
+            String heading = promptText("Download server content?", "Serverinhoud downloaden?");
             int textWidth = Math.max(font.width(heading), font.width(size));
             for (String line : lines) textWidth = Math.max(textWidth, font.width(line));
             int textHeight = 26 + lines.size() * 11;
@@ -724,10 +729,10 @@ final class ClientContent {
     }
 
     private final class LoadingScreen extends ProtectedControls.ProtectedScreen {
-        LoadingScreen() { super(Component.literal("Loading server content")); }
+        LoadingScreen() { super(Component.literal(promptText("Loading server content", "Serverinhoud laden"))); }
 
         @Override protected void init() {
-            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("Cancel download"),
+            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal(promptText("Cancel download", "Download annuleren")),
                 button -> onClose()).bounds(width / 2 - 65, height / 2 + 26, 130, 20).build());
         }
 
