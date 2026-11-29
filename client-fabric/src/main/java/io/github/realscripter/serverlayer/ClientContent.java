@@ -29,16 +29,35 @@ final class ClientContent {
     private UUID pendingToken;
     private long lastAutomaticOpen, resumeUiAt, lastRefresh;
     private byte[] uiFrame;
+    private String hud = "";
     private int uiOffset;
 
     ClientContent(java.util.function.Supplier<Connection> active) {
         this.active = active;
         ProtectedControls.install(this);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, "plugin_status"), (graphics, tick) -> {
+                Minecraft minecraft = Minecraft.getInstance();
+                if (hud.isEmpty() || minecraft.gui.screen() != null || !connected(minecraft)) return;
+                int right = graphics.guiWidth() - 9;
+                String label = minecraft.font.plainSubstrByWidth(hud, Math.max(1, right - 20));
+                int left = right - minecraft.font.width(label);
+                graphics.fill(left - 6, 8, right + 5, 25, 0xB5152129);
+                graphics.fill(left - 6, 8, left - 4, 25, 0xFF67D69E);
+                graphics.text(minecraft.font, label, left, 12, 0xFFE3FFEA);
+            });
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
         if (session != connection || !connected(minecraft)) return;
+        if (path.equals("content/hud")) {
+            if (!complete || bytes.length > 144) return;
+            String value = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+            if (value.length() <= 48 && value.codePoints().noneMatch(c -> Character.isISOControl(c) || c == 167))
+                hud = value;
+            return;
+        }
         if (path.equals("content/content")) {
             accept(minecraft, bytes);
         } else if (path.equals("content/refresh")) {
@@ -83,6 +102,7 @@ final class ClientContent {
         requested = complete = false;
         data = hash = uiFrame = null;
         uiOffset = 0;
+        hud = "";
         packedUi = pendingUi = null;
         pendingToken = null;
         received = waitTicks = 0;

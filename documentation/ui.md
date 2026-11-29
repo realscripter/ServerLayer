@@ -90,3 +90,17 @@ include its model and PNG in a Minecraft resource pack distributed by your serve
 `PackModel.blockVisual(location)` places the same model visually, centered at a block.
 Use a real block or your plugin's own server-side rules for collision, mining, drops
 and interactions. Neither helper dynamically registers Minecraft item or block types.
+
+## Demo economy
+
+Install the separate demo-money JAR alongside ServerLayer on Paper. Join with the Fabric mod.
+Players start with $100 and see their balance in the upper-right of the HUD.
+
+- `/money` shows your balance.
+- `/money items` provides a coin, ticket and crystal for operators.
+- `/money redeem` exchanges the coin in your main hand for $25.
+- `/money add 35` and `/money spend 10` change the balance for an operator.
+
+The demo uses Minecraft base items with custom names. The balance is stored with the player.
+Other Paper plugins can get `ServerLayerHud` through Bukkit's ServicesManager and call
+`show(playerId, text)` after `ServerLayerReadyEvent`.

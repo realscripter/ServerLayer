@@ -1,0 +1,6 @@
+repositories { maven { url = 'https://repo.papermc.io/repository/maven-public/' } }
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:26.2.build.135-stable'
+    compileOnly project(':developer-api')
+}
+jar { archiveBaseName = 'serverlayer-demo-money' }

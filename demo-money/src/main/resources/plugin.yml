@@ -1,0 +1,12 @@
+name: ServerLayerDemoMoney
+version: 0.2.6
+main: io.github.realscripter.serverlayer.demo.DemoMoney
+api-version: '26.2'
+depend: [ServerLayer]
+commands:
+  money:
+    description: Show your balance or try the sample economy
+    usage: /money [items|redeem|add <amount>|spend <amount>]
+permissions:
+  serverlayer.demo.admin:
+    default: op

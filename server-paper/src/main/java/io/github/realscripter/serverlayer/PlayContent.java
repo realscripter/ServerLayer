@@ -19,7 +19,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.scheduler.BukkitTask;
 
-final class PlayContent implements Listener, ServerLayerUi {
+final class PlayContent implements Listener, ServerLayerUi, io.github.realscripter.serverlayer.api.ServerLayerHud {
     private record Key(UUID player, InetSocketAddress address) {}
     private static final class Session {
         boolean requested;
@@ -28,6 +28,8 @@ final class PlayContent implements Listener, ServerLayerUi {
         int offset;
         long nextOpen;
         long nextAction;
+        String hud = "";
+        boolean hudDirty;
         UUID token;
         java.util.Set<Integer> allowed = java.util.Set.of();
         IntConsumer action;
@@ -57,6 +59,7 @@ final class PlayContent implements Listener, ServerLayerUi {
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
         server.getServicesManager().register(ServerLayerUi.class, this, plugin, ServicePriority.Normal);
+        server.getServicesManager().register(io.github.realscripter.serverlayer.api.ServerLayerHud.class, this, plugin, ServicePriority.Normal);
         ticker = server.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
     }
 
@@ -147,6 +150,15 @@ final class PlayContent implements Listener, ServerLayerUi {
     private void tick() {
         long now = System.nanoTime();
         if (!approvals.isEmpty()) approvals.values().removeIf(expires -> expires - now <= 0);
+        for (var entry : sessions.entrySet()) {
+            Session session = entry.getValue();
+            if (session.confirmed && session.hudDirty) {
+                Player player = plugin.getServer().getPlayer(entry.getKey());
+                if (player == null) continue;
+                send(player, "serverlayer:hud", session.hud.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                session.hudDirty = false;
+            }
+        }
         // Up to four 8 KiB chunks across all players in this tick; rotate between connections.
         int chunks = Math.min(4, transfers.size());
         while (chunks-- > 0) {
@@ -165,6 +177,17 @@ final class PlayContent implements Listener, ServerLayerUi {
                 remember("Sent " + pack.bytes.length + " bytes to " + player.getName());
             }
         }
+    }
+
+    @Override public boolean show(UUID id, String text) {
+        if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the HUD API on the main thread");
+        if (text.length() > 48 || text.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 167))
+            throw new IllegalArgumentException("Invalid HUD text");
+        var session = sessions.get(id);
+        if (session == null || !session.confirmed) return false;
+        session.hud = text;
+        session.hudDirty = true;
+        return true;
     }
 
     @Override public boolean isReady(UUID player) {
