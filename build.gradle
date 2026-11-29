@@ -1,0 +1,19 @@
+plugins {
+    id 'base'
+}
+allprojects {
+    group = 'io.github.realscripter.serverlayer'
+    version = '0.1.0'
+}
+subprojects {
+    apply plugin: 'java'
+    java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    repositories { mavenCentral() }
+}
+tasks.named('check') { dependsOn subprojects.collect { it.path + ':check' } }
+tasks.named('assemble') { dependsOn subprojects.collect { it.path + ':assemble' } }

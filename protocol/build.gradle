@@ -1,0 +1,7 @@
+tasks.register('protocolTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.realscripter.serverlayer.ProtocolTest'
+}
+check.dependsOn protocolTest
+test { failOnNoDiscoveredTests = false }

@@ -1,0 +1,9 @@
+repositories { maven { url = 'https://repo.papermc.io/repository/maven-public/' } }
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:26.2.build.135-stable'
+    implementation project(':protocol')
+}
+jar {
+    archiveBaseName = 'serverlayer-paper-26.2'
+    from project(':protocol').sourceSets.main.output
+}

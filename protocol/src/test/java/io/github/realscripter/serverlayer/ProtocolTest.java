@@ -1,0 +1,39 @@
+package io.github.realscripter.serverlayer;
+
+import java.util.Arrays;
+
+public final class ProtocolTest {
+    public static void main(String[] args) {
+        var one = new Handshake(20);
+        var two = new Handshake(20);
+        byte[] response = Protocol.reply(one.challenge());
+        one.accept(response, 19);
+        require(one.result().join());
+        two.accept(response, 19);
+        require(!two.result().join());
+        var expired = new Handshake(20);
+        expired.accept(Protocol.reply(expired.challenge()), 20);
+        require(!expired.result().join());
+
+        byte[] challenge = Protocol.challenge();
+        byte[] valid = Protocol.reply(challenge);
+        require(Protocol.matches(challenge, valid));
+        for (int length = 0; length < 100; length++) {
+            if (length != valid.length) require(!Protocol.matches(challenge, Arrays.copyOf(valid, length)));
+        }
+        for (int index = 0; index < valid.length; index++) {
+            byte[] changed = valid.clone();
+            changed[index] ^= 1;
+            require(!Protocol.matches(challenge, changed));
+        }
+        var failed = new Handshake(20);
+        failed.accept(new byte[0], 10);
+        failed.accept(Protocol.reply(failed.challenge()), 11);
+        require(!failed.result().join());
+        System.out.println("Protocol checks passed");
+    }
+
+    private static void require(boolean result) {
+        if (!result) throw new AssertionError("Protocol check failed");
+    }
+}
