@@ -77,6 +77,6 @@ countdown|630|655|90|FFE3EBEF
 ```
 
 The pause menu's ServerLayer options let players block custom menus, reduce
-camera motion, and mute ServerLayer music. These choices apply across server
-switches for the current Minecraft run. Press F9 to disconnect immediately
+camera motion, and mute ServerLayer music. These choices stay on the client
+and are remembered across server switches and Minecraft restarts. Press F9 to disconnect immediately
 from a ServerLayer server. The keyboard shortcut can be changed in Controls.

@@ -44,6 +44,7 @@ final class ClientContent {
 
     void toggleMenus() {
         menusDisabled = !menusDisabled;
+        savePreferences();
         if (!menusDisabled) return;
         uiFrame = null;
         uiOffset = 0;
@@ -54,6 +55,7 @@ final class ClientContent {
     void toggleReducedMotion() {
         reducedMotion = !reducedMotion;
         if (reducedMotion) motionBlurUntil = 0;
+        savePreferences();
     }
     private PlaylistWire.Playlist playlist;
     private int trackIndex;
@@ -65,6 +67,11 @@ final class ClientContent {
     void toggleMusicMute() {
         musicMuted = !musicMuted;
         if (musicMuted) stopMusic();
+        savePreferences();
+    }
+
+    private void savePreferences() {
+        new ClientPreferences(menusDisabled, reducedMotion, musicMuted).save();
     }
 
     private void stopMusic() {
@@ -163,6 +170,10 @@ final class ClientContent {
 
     ClientContent(java.util.function.Supplier<Connection> active) {
         this.active = active;
+        var preferences = ClientPreferences.load();
+        menusDisabled = preferences.menusDisabled();
+        reducedMotion = preferences.reducedMotion();
+        musicMuted = preferences.musicMuted();
         ProtectedControls.install(this);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, "plugin_status"), (graphics, tick) -> {
