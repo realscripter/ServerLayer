@@ -10,6 +10,8 @@ A Fabric mod and Paper plugin for interactive Minecraft menus, live HUDs, custom
 
 ## Add content
 
+Start with the [Developer Wiki](documentation/README.md).
+
 - **Content JAR** adds a menu with text, images, animation, item previews, buttons, selectors and more. [Content JAR reference](documentation/ui.md)
 - **Paper plugin** controls menus, HUD, effects, music, particles and resource-pack items during play. [Paper API guide](documentation/paper-api.md)
 - **Player settings** show what the server requests before downloading. Players can skip, cancel or withdraw permission, and mute audio or disable effects from the pause menu.

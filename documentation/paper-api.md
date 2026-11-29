@@ -1,5 +1,9 @@
 # Paper API guide
 
+[Developer Wiki](README.md)
+
+Install matching Fabric and Paper builds for Minecraft 26.2. Use Java 25 and connect directly to Paper. The client needs Fabric API.
+
 Add the release’s API JAR as a **compile-only** dependency. Declare `depend: [ServerLayer]` in your `plugin.yml`. Import types from `io.github.realscripter.serverlayer.api` and get services through Bukkit’s ServicesManager. Call the services on Paper’s main thread. Listen for `ServerLayerReadyEvent` before sending content to a player.
 
 | API | Use it for |

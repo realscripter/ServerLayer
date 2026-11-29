@@ -1,5 +1,7 @@
 # Content JAR reference
 
+[Developer Wiki](README.md)
+
 A ServerLayer content JAR is a ZIP archive with a `.jar` extension. Put `serverlayer/ui.txt` (UTF-8) at that path inside the archive. Put any referenced images under `serverlayer/textures/`. Place the finished JAR in `plugins/ServerLayer/packs/`, set `ui.jar` to its filename in `plugins/ServerLayer/config.yml`, then run `/serverlayer reload`. Use `/serverlayer log` if it fails. A failed reload keeps the previous content active.
 
 ## What goes in ui.txt
