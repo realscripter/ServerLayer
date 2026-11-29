@@ -223,7 +223,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                 session.hudDirty = false;
             }
         }
-        // Up to four 8 KiB chunks across all players in this tick; rotate between connections.
+        // Up to four chunks per tick, round-robin, with at most one chunk per connection per tick.
         int chunks = Math.min(4, transfers.size());
         while (chunks-- > 0) {
             UUID id = transfers.removeFirst();

@@ -16,12 +16,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 final class ClientContent {
+    private static final long DOWNLOAD_IDLE_NANOS = 20_000_000_000L;
+    private static final long DOWNLOAD_MAX_NANOS = 120_000_000_000L;
     private final java.util.function.Supplier<Connection> active;
     private Connection session;
     private boolean requested, complete, hideVanilla;
     private byte[] data, hash;
     private int received, waitTicks;
-    private long shownAt;
+    private long shownAt, lastChunkAt;
     private LoadingScreen loading;
     private boolean reloading;
     private boolean consentRevoked;
@@ -294,6 +296,7 @@ final class ClientContent {
         packedUi = pendingUi = null;
         pendingToken = null;
         received = waitTicks = 0;
+        lastChunkAt = 0;
         loading = null;
         reloading = false;
     }
@@ -352,10 +355,15 @@ final class ClientContent {
         }
         if (requested && !complete && data == null && waitTicks > 0 && waitTicks % 10 == 0)
             send("ready");
-        if (requested && !complete && ++waitTicks > 400) {
-            cancelDownload();
-            if (minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
-            return;
+        if (requested && !complete) {
+            boolean timedOut = data == null ? ++waitTicks > 400 :
+                now - lastChunkAt >= DOWNLOAD_IDLE_NANOS || now - shownAt >= DOWNLOAD_MAX_NANOS;
+            if (timedOut) {
+                cancelDownload();
+                if (minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
+                if (minecraft.player != null) minecraft.player.sendOverlayMessage(Component.literal("ServerLayer download timed out"));
+                return;
+            }
         }
         if (complete && minecraft.gui.screen() == loading && System.nanoTime() - shownAt >= 450_000_000L)
             minecraft.gui.setScreen(null);
@@ -436,6 +444,7 @@ final class ClientContent {
             int length = packet.remaining();
             packet.get(data, received, length);
             received += length;
+            lastChunkAt = System.nanoTime();
             if (received != data.length) return;
             MessageDigest fingerprint = MessageDigest.getInstance("SHA-256");
             fingerprint.update((byte) offeredFlags);
@@ -504,7 +513,7 @@ final class ClientContent {
             data = new byte[offeredSize];
             waitTicks = 0;
             loading = new LoadingScreen();
-            shownAt = System.nanoTime();
+            shownAt = lastChunkAt = System.nanoTime();
             minecraft.gui.setScreen(loading);
             send("accept/" + offer);
         }
