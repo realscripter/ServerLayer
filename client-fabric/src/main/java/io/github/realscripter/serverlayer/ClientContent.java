@@ -31,6 +31,12 @@ final class ClientContent {
     private byte[] uiFrame;
     private String hud = "";
     private int uiOffset;
+    private int offeredSize, offeredFlags;
+    private ConsentScreen consent;
+
+    private boolean allows(int feature) {
+        return complete && packedUi != null && (offeredFlags & feature) != 0;
+    }
     private long motionBlurUntil;
     private int motionBlurStrength;
 
@@ -58,7 +64,7 @@ final class ClientContent {
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
         if (session != connection || !connected(minecraft)) return;
         if (path.equals("content/motionblur")) {
-            if (bytes.length != 5) return;
+            if (!allows(ContentWire.CAMERA) || bytes.length != 5) return;
             var payload = ByteBuffer.wrap(bytes);
             int milliseconds = payload.getInt();
             int strength = payload.get();
@@ -68,7 +74,7 @@ final class ClientContent {
             return;
         }
         if (path.equals("content/hud")) {
-            if (!complete || bytes.length > 144) return;
+            if (!allows(ContentWire.HUD) || bytes.length > 144) return;
             String value = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
             if (value.length() <= 48 && value.codePoints().noneMatch(c -> Character.isISOControl(c) || c == 167))
                 hud = value;
@@ -80,9 +86,10 @@ final class ClientContent {
             long now = System.nanoTime();
             if (bytes.length != 0 || !requested || (lastRefresh != 0 && now - lastRefresh < 1_000_000_000L)) return;
             lastRefresh = now;
+            if (minecraft.gui.screen() instanceof CanvasScreen || minecraft.gui.screen() == consent ||
+                minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
             resetTransfer();
             reloading = true;
-            if (minecraft.gui.screen() instanceof CanvasScreen) minecraft.gui.setScreen(null);
         } else if (path.startsWith("content/ui/") && path.length() <= 24) {
             String[] parts = path.split("/", -1);
             if (parts.length != 4) return;
@@ -115,7 +122,9 @@ final class ClientContent {
     void pauseOpened() { pendingUi = null; pendingToken = null; resumeUiAt = System.nanoTime() + 10_000_000_000L; }
 
     private void resetTransfer() {
-        requested = complete = false;
+        requested = complete = hideVanilla = false;
+        offeredSize = offeredFlags = 0;
+        consent = null;
         data = hash = uiFrame = null;
         uiOffset = 0;
         hud = "";
@@ -139,11 +148,11 @@ final class ClientContent {
             requested = true;
             send("ready");
         }
-        return !complete && waitTicks < 40;
+        return !complete && offeredSize == 0 && waitTicks < 40;
     }
 
     boolean drawingWorldContent(Minecraft minecraft) {
-        return connected(minecraft) && requested && !complete && !reloading && waitTicks < 40;
+        return connected(minecraft) && requested && !complete && offeredSize == 0 && !reloading && waitTicks < 40;
     }
 
     private void tick(Minecraft minecraft) {
@@ -166,11 +175,13 @@ final class ClientContent {
         if (!requested && minecraft.player != null && minecraft.level != null && screen == null) {
             requested = true;
             send("ready");
-            if (reloading) {
-                loading = new LoadingScreen();
-                shownAt = System.nanoTime();
-                minecraft.gui.setScreen(loading);
+        }
+        if (!complete && offeredSize > 0 && data == null) {
+            if (screen == null && consent == null) {
+                consent = new ConsentScreen();
+                minecraft.gui.setScreen(consent);
             }
+            return;
         }
         if (requested && !complete && data == null && waitTicks > 0 && waitTicks % 10 == 0)
             send("ready");
@@ -198,26 +209,31 @@ final class ClientContent {
             ByteBuffer packet = ByteBuffer.wrap(bytes);
             int type = packet.get();
             if (type == 0) {
-                if (data != null || bytes.length != 1 + ContentWire.HEADER + 32) throw new IOException("Invalid manifest");
+                if (offeredSize != 0 || bytes.length != 1 + ContentWire.HEADER + 32) throw new IOException("Invalid manifest");
                 int size = packet.getInt();
                 int flags = Byte.toUnsignedInt(packet.get());
-                if (size <= 0 || size > ContentWire.MAX || flags > 3) throw new IOException("Invalid manifest");
-                data = new byte[size];
+                if (size <= 0 || size > ContentWire.MAX || (flags & ~ContentWire.KNOWN_FLAGS) != 0)
+                    throw new IOException("Invalid manifest");
+                offeredSize = size;
+                offeredFlags = flags;
                 hash = new byte[32];
                 packet.get(hash);
-                hideVanilla = (flags & 1) != 0;
                 return;
             }
-            if (type != 1 || data == null || packet.getInt() != received || !packet.hasRemaining()
+            if (data == null) return;
+            if (type != 1 || packet.getInt() != received || !packet.hasRemaining()
                 || packet.remaining() > ContentWire.CHUNK || packet.remaining() > data.length - received)
                 throw new IOException("Invalid transfer");
             int length = packet.remaining();
             packet.get(data, received, length);
             received += length;
             if (received != data.length) return;
-            if (!MessageDigest.isEqual(hash, MessageDigest.getInstance("SHA-256").digest(data)))
+            MessageDigest fingerprint = MessageDigest.getInstance("SHA-256");
+            fingerprint.update((byte) offeredFlags);
+            if (!MessageDigest.isEqual(hash, fingerprint.digest(data)))
                 throw new IOException("Invalid content hash");
             packedUi = ContentWire.decode(data);
+            hideVanilla = (offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0;
             complete = true;
             org.slf4j.LoggerFactory.getLogger("ServerLayer").info("Loaded {} bytes of server content", received);
             send("loaded");
@@ -261,6 +277,53 @@ final class ClientContent {
         String progress = total == 0 ? "Requesting server content..." :
             String.format(Locale.ROOT, "%.4f MB / %.4f MB", received / 1_000_000.0, total / 1_000_000.0);
         graphics.centeredText(font, progress, width / 2, y + 8, 0xFFD1D9E0);
+    }
+
+    private final class ConsentScreen extends net.minecraft.client.gui.screens.Screen {
+        ConsentScreen() { super(Component.literal("Server content")); }
+
+        @Override protected void init() {
+            int x = width / 2;
+            int y = height / 2 + 47;
+            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
+                Component.literal("Accept download"), button -> acceptOffer()).bounds(x - 130, y, 126, 20).build());
+            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
+                Component.literal("Skip"), button -> onClose()).bounds(x + 4, y, 126, 20).build());
+        }
+
+        private void acceptOffer() {
+            if (consent != this || !connected(minecraft) || complete || offeredSize == 0) return;
+            data = new byte[offeredSize];
+            waitTicks = 0;
+            loading = new LoadingScreen();
+            shownAt = System.nanoTime();
+            minecraft.gui.setScreen(loading);
+            send("accept/" + java.util.HexFormat.of().formatHex(hash));
+        }
+
+        @Override public void onClose() {
+            complete = true;
+            minecraft.gui.setScreen(null);
+        }
+
+        @Override public boolean isPauseScreen() { return false; }
+
+        @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
+            super.extractRenderState(graphics, mouseX, mouseY, tick);
+            int x = width / 2;
+            int y = height / 2 - 53;
+            graphics.centeredText(font, "Download server content?", x, y, 0xFFFFFFFF);
+            graphics.centeredText(font, String.format(Locale.ROOT, "%.1f KB", offeredSize / 1000.0), x, y + 13, 0xFFD1D9E0);
+            graphics.centeredText(font, "Adds menus, buttons and images in Minecraft.", x, y + 29, 0xFFE3EBEF);
+            if ((offeredFlags & ContentWire.HUD) != 0)
+                graphics.centeredText(font, "Can show information on your screen.", x, y + 41, 0xFFE3EBEF);
+            if ((offeredFlags & ContentWire.CAMERA) != 0)
+                graphics.centeredText(font, "Can play short visual effects, like blur.", x, y + 53, 0xFFE3EBEF);
+            if ((offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0)
+                graphics.centeredText(font, "Moves Disconnect to the bottom right.", x, y + 65, 0xFFE3EBEF);
+            if ((offeredFlags & ContentWire.FEEDBACK) != 0)
+                graphics.centeredText(font, "Can show notices and play notification sounds.", x, y + 77, 0xFFE3EBEF);
+        }
     }
 
     private final class LoadingScreen extends ProtectedControls.ProtectedScreen {

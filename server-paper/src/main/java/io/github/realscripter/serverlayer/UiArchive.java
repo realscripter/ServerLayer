@@ -16,8 +16,8 @@ final class UiArchive {
         if (!name.matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,80}\\.jar"))
             throw new IOException("ui-jar must be a .jar filename in the packs folder");
         Path file = folder.resolve(name);
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 8 * 1024 * 1024)
-            throw new IOException("The UI JAR is missing or exceeds 8 MB");
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > ContentWire.ARCHIVE_MAX)
+            throw new IOException("The UI JAR is missing or exceeds 400 MB");
         try (var archive = new ZipFile(file.toFile())) {
             var entry = archive.getEntry("serverlayer/ui.txt");
             if (entry == null || entry.isDirectory()) throw new IOException("Missing serverlayer/ui.txt");

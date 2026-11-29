@@ -19,15 +19,17 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.scheduler.BukkitTask;
 
-final class PlayContent implements Listener, ServerLayerUi, io.github.realscripter.serverlayer.api.ServerLayerHud {
+final class PlayContent implements Listener, ServerLayerUi, io.github.realscripter.serverlayer.api.ServerLayerHud, io.github.realscripter.serverlayer.api.ServerLayerFeedback {
     private record Key(UUID player, InetSocketAddress address) {}
     private static final class Session {
         boolean requested;
+        boolean accepted;
         boolean sent;
         boolean confirmed;
         int offset;
         long nextOpen;
         long nextAction;
+        long nextFeedback;
         String hud = "";
         boolean hudDirty;
         UUID token;
@@ -39,7 +41,9 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     private final Map<Key, Long> approvals = new ConcurrentHashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final java.util.ArrayDeque<UUID> transfers = new java.util.ArrayDeque<>();
-    private record Pack(Ui ui, byte[] bytes, byte[] digest, boolean hideVanilla, boolean openOnJoin) {}
+    private record Pack(Ui ui, byte[] bytes, byte[] digest, int flags) {
+        boolean allows(int capability) { return (flags & capability) != 0; }
+    }
     private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
     private Pack pack;
     private boolean reloading;
@@ -60,6 +64,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         server.getPluginManager().registerEvents(this, plugin);
         server.getServicesManager().register(ServerLayerUi.class, this, plugin, ServicePriority.Normal);
         server.getServicesManager().register(io.github.realscripter.serverlayer.api.ServerLayerHud.class, this, plugin, ServicePriority.Normal);
+        server.getServicesManager().register(io.github.realscripter.serverlayer.api.ServerLayerFeedback.class,
+            this, plugin, ServicePriority.Normal);
         ticker = server.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
     }
 
@@ -87,6 +93,14 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         String value = event.getIdentifier().value();
         if (value.equals("ready")) {
             receive(ContentWire.READY, game.getPlayer(), new byte[]{1});
+        } else if (value.matches("accept/[a-f0-9]{64}")) {
+            Player player = game.getPlayer();
+            var session = sessions.get(player.getUniqueId());
+            if (session == null || !session.requested || session.accepted ||
+                !value.substring(7).equals(java.util.HexFormat.of().formatHex(pack.digest))) return;
+            session.accepted = true;
+            transfers.addLast(player.getUniqueId());
+            remember("Download accepted by " + player.getName());
         } else if (value.equals("loaded")) {
             Player player = game.getPlayer();
             var session = sessions.get(player.getUniqueId());
@@ -94,7 +108,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             session.confirmed = true;
             remember("Client loaded " + pack.bytes.length + " bytes: " + player.getName());
             new io.github.realscripter.serverlayer.api.ServerLayerReadyEvent(player).callEvent();
-            if (pack.openOnJoin && session.token == null) openPack(player);
+            if (pack.allows(ContentWire.OPEN_ON_JOIN) && session.token == null) openPack(player);
         } else if (value.startsWith("action/") && value.length() <= 50) {
             String[] parts = value.split("/", -1);
             if (parts.length != 3 || parts[1].length() != 36 || !parts[2].matches("[0-9]{1,5}")) return;
@@ -109,7 +123,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     }
 
     boolean motionBlur(Player player, int milliseconds, int strength) {
-        if (!sessions.containsKey(player.getUniqueId())) return false;
+        var session = sessions.get(player.getUniqueId());
+        if (session == null || !session.confirmed || !pack.allows(ContentWire.CAMERA)) return false;
         send(player, "serverlayer:motionblur",
             ByteBuffer.allocate(5).putInt(milliseconds).put((byte) strength).array());
         return true;
@@ -140,8 +155,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             if (session.requested || !(bytes.length == 0 || (bytes.length == 1 && bytes[0] == 1))) return;
             session.requested = true;
             remember("Content requested by " + player.getName());
-            transfers.addLast(player.getUniqueId());
-            byte flags = (byte) ((pack.hideVanilla ? 1 : 0) | (pack.openOnJoin ? 2 : 0));
+            byte flags = (byte) pack.flags;
             byte[] header = ByteBuffer.allocate(1 + ContentWire.HEADER + pack.digest.length)
                 .put((byte) 0).putInt(pack.bytes.length).put(flags).put(pack.digest).array();
             send(player, ContentWire.CONTENT, header);
@@ -192,12 +206,36 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         }
     }
 
+    @Override public boolean notify(UUID id, Placement placement, String text, Cue cue) {
+        if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the feedback API on the main thread");
+        if (text.isBlank() || text.length() > 72 || text.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 167))
+            throw new IllegalArgumentException("Invalid feedback text");
+        Session session = sessions.get(id);
+        Player player = plugin.getServer().getPlayer(id);
+        long now = System.nanoTime();
+        if (player == null || session == null || !session.confirmed || !pack.allows(ContentWire.FEEDBACK)
+            || session.nextFeedback - now > 0) return false;
+        session.nextFeedback = now + 1_000_000_000L;
+        var message = net.kyori.adventure.text.Component.text(text);
+        switch (placement) {
+            case ACTION_BAR -> player.sendActionBar(message);
+            case TITLE -> player.showTitle(net.kyori.adventure.title.Title.title(message,
+                net.kyori.adventure.text.Component.empty()));
+        }
+        switch (cue) {
+            case NONE -> { }
+            case SUCCESS -> player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.1f);
+            case NOTICE -> player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.0f);
+        }
+        return true;
+    }
+
     @Override public boolean show(UUID id, String text) {
         if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the HUD API on the main thread");
         if (text.length() > 48 || text.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 167))
             throw new IllegalArgumentException("Invalid HUD text");
         var session = sessions.get(id);
-        if (session == null || !session.confirmed) return false;
+        if (session == null || !session.confirmed || !pack.allows(ContentWire.HUD)) return false;
         session.hud = text;
         session.hudDirty = true;
         return true;
@@ -237,8 +275,15 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         var directory = Files.createDirectories(plugin.getDataFolder().toPath().resolve("packs"));
         Ui ui = UiArchive.read(directory, config.getString("ui.jar", ""));
         byte[] bytes = ContentWire.encode(ui);
-        return new Pack(ui, bytes, MessageDigest.getInstance("SHA-256").digest(bytes),
-            config.getBoolean("ui.hide-vanilla-disconnect", false), config.getBoolean("ui.open-on-join", false));
+        int flags = 0;
+        if (config.getBoolean("ui.hide-vanilla-disconnect", false)) flags |= ContentWire.REPLACE_DISCONNECT;
+        if (config.getBoolean("ui.open-on-join", false)) flags |= ContentWire.OPEN_ON_JOIN;
+        if (config.getBoolean("features.hud", true)) flags |= ContentWire.HUD;
+        if (config.getBoolean("features.camera-effects", true)) flags |= ContentWire.CAMERA;
+        if (config.getBoolean("features.feedback", false)) flags |= ContentWire.FEEDBACK;
+        var fingerprint = MessageDigest.getInstance("SHA-256");
+        fingerprint.update((byte) flags);
+        return new Pack(ui, bytes, fingerprint.digest(bytes), flags);
     }
 
     private void remember(String message) {
@@ -277,8 +322,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             }
             scheduler.runTask(plugin, () -> {
                 reloading = false;
-                if (java.util.Arrays.equals(pack.digest, candidate.digest) &&
-                    pack.hideVanilla == candidate.hideVanilla && pack.openOnJoin == candidate.openOnJoin) {
+                if (java.util.Arrays.equals(pack.digest, candidate.digest)) {
                     note("Reload finished. UI content is unchanged.");
                     sender.sendMessage("ServerLayer checked the package. No new content.");
                     return;
@@ -289,6 +333,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                     boolean hadRequested = session.requested;
                     session.offset = 0;
                     session.sent = false;
+                    session.accepted = false;
+                    session.hudDirty = pack.allows(ContentWire.HUD) && !session.hud.isEmpty();
                     session.confirmed = false;
                     session.requested = false;
                     session.token = null;

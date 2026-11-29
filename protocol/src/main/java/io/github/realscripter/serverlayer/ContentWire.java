@@ -13,6 +13,13 @@ public final class ContentWire {
     public static final String ACTION = "serverlayer:action";
     public static final int CHUNK = 1024;
     public static final int MAX = 131072;
+    public static final int ARCHIVE_MAX = 400_000_000;
+    public static final int REPLACE_DISCONNECT = 1;
+    public static final int OPEN_ON_JOIN = 2;
+    public static final int HUD = 4;
+    public static final int CAMERA = 8;
+    public static final int FEEDBACK = 16;
+    public static final int KNOWN_FLAGS = REPLACE_DISCONNECT | OPEN_ON_JOIN | HUD | CAMERA | FEEDBACK;
     public static final int HEADER = Integer.BYTES + 1;
     private ContentWire() {}
 

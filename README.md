@@ -29,3 +29,20 @@ client's background blur setting when it is off.
 The renderer is bundled with the mod. Installing this version requires starting
 the client with the updated JAR once. Running the command again while connected
 takes effect immediately.
+
+## Server content and download consent
+
+ServerLayer asks each player before it transfers a content package. The prompt
+shows the download size and the in-game features the server requests. Players
+can skip the download and keep playing. Changed content or permissions require
+new consent after `/serverlayer reload`.
+
+The configured server-side JAR container can be up to 400 MB (400,000,000 bytes).
+Only supported UI data and referenced PNGs are read. The client receives the
+validated UI data, capped at 128 KiB per screen package, rather than the source
+JAR. Java code inside a content package is never loaded.
+
+Paper plugins can open menus, update the HUD, and use the optional
+`ServerLayerFeedback` service for titles, action bars, and preset sounds.
+Set `features.feedback: true` to offer that permission. Camera effects and the
+HUD also have their own switches under `features`.

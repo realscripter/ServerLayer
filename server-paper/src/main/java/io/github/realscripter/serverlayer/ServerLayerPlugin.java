@@ -118,7 +118,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
                 return true;
             }
             if (!content.motionBlur(player, (int) Math.round(seconds * 1000), strength))
-                sender.sendMessage("ServerLayer is still connecting. Rejoin if the issue persists.");
+                sender.sendMessage("Accept and load the server package first. Camera effects must also be enabled.");
         } catch (NumberFormatException invalid) {
             return false;
         }

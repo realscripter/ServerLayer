@@ -6,3 +6,8 @@ ui:
   jar: ""
   open-on-join: false
   hide-vanilla-disconnect: false
+
+features:
+  hud: true
+  camera-effects: true
+  feedback: false
