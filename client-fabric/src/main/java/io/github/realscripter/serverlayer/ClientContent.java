@@ -36,6 +36,25 @@ final class ClientContent {
     private ServerMusicTrack music, outgoingMusic;
     private long nextMusic;
     private boolean musicMuted;
+    private boolean menusDisabled;
+    private boolean reducedMotion;
+
+    boolean menusDisabled() { return menusDisabled; }
+    boolean reducedMotion() { return reducedMotion; }
+
+    void toggleMenus() {
+        menusDisabled = !menusDisabled;
+        if (!menusDisabled) return;
+        uiFrame = null;
+        uiOffset = 0;
+        pendingUi = null;
+        pendingToken = null;
+    }
+
+    void toggleReducedMotion() {
+        reducedMotion = !reducedMotion;
+        if (reducedMotion) motionBlurUntil = 0;
+    }
     private PlaylistWire.Playlist playlist;
     private int trackIndex;
     private long playlistUntil;
@@ -139,7 +158,7 @@ final class ClientContent {
     private int motionBlurStrength;
 
     int motionBlurStrength(Minecraft minecraft) {
-        return System.nanoTime() < motionBlurUntil && connected(minecraft) ? motionBlurStrength : 0;
+        return !reducedMotion && System.nanoTime() < motionBlurUntil && connected(minecraft) ? motionBlurStrength : 0;
     }
 
     ClientContent(java.util.function.Supplier<Connection> active) {
@@ -170,7 +189,7 @@ final class ClientContent {
             return;
         }
         if (path.equals("content/motionblur")) {
-            if (!allows(ContentWire.CAMERA) || bytes.length != 5) return;
+            if (reducedMotion || !allows(ContentWire.CAMERA) || bytes.length != 5) return;
             var payload = ByteBuffer.wrap(bytes);
             int milliseconds = payload.getInt();
             int strength = payload.get();
@@ -196,7 +215,7 @@ final class ClientContent {
                 minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
             resetTransfer();
             reloading = true;
-        } else if (path.startsWith("content/ui/") && path.length() <= 24) {
+        } else if (!menusDisabled && path.startsWith("content/ui/") && path.length() <= 24) {
             String[] parts = path.split("/", -1);
             if (parts.length != 4) return;
             try {

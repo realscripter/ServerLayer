@@ -32,11 +32,11 @@ final class ProtectedControls {
             widgets.add(Button.builder(Component.literal("Disconnect"), button -> {
                 ServerLayerClient.disconnect(minecraft);
             }).bounds(x, height - 30, 101, 20).build());
-            if (screen instanceof PauseScreen && content.canPlayMusic()) {
-                widgets.add(Button.builder(musicLabel(content), button -> {
-                    content.toggleMusicMute();
-                    button.setMessage(musicLabel(content));
-                }).bounds(10, height - 30, 113, 20).build());
+            if (screen instanceof PauseScreen) {
+                int optionsWidth = Math.max(1, Math.min(109, x - 12));
+                widgets.add(Button.builder(Component.literal("ServerLayer options"), button ->
+                    minecraft.gui.setScreen(new OptionsScreen(screen, content)))
+                    .bounds(8, height - 30, optionsWidth, 20).build());
             }
             ScreenEvents.afterExtract(screen).register((current, graphics, mx, my, tick) -> {
                 graphics.nextStratum();
@@ -49,14 +49,57 @@ final class ProtectedControls {
         return Component.literal(content.musicMuted() ? "Allow server music" : "Mute server music");
     }
 
+    private static final class OptionsScreen extends ProtectedScreen {
+        private final Screen parent;
+        private final ClientContent content;
+
+        OptionsScreen(Screen parent, ClientContent content) {
+            super(Component.literal("ServerLayer options"));
+            this.parent = parent;
+            this.content = content;
+        }
+
+        @Override protected void init() {
+            int buttonWidth = Math.min(200, width - 16);
+            int x = (width - buttonWidth) / 2;
+            int y = Math.max(24, (height - FOOTER - 96) / 2);
+            addRenderableWidget(Button.builder(menuLabel(), button -> {
+                content.toggleMenus();
+                button.setMessage(menuLabel());
+            }).bounds(x, y, buttonWidth, 20).build());
+            addRenderableWidget(Button.builder(motionLabel(), button -> {
+                content.toggleReducedMotion();
+                button.setMessage(motionLabel());
+            }).bounds(x, y + 24, buttonWidth, 20).build());
+            addRenderableWidget(Button.builder(musicLabel(content), button -> {
+                content.toggleMusicMute();
+                button.setMessage(musicLabel(content));
+            }).bounds(x, y + 48, buttonWidth, 20).build());
+            addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> onClose())
+                .bounds(x, y + 72, buttonWidth, 20).build());
+        }
+
+        private Component menuLabel() {
+            return Component.literal(content.menusDisabled() ? "Allow server menus" : "Block server menus");
+        }
+
+        private Component motionLabel() {
+            return Component.literal(content.reducedMotion() ? "Allow camera effects" : "Reduce camera motion");
+        }
+
+        @Override Screen closeTarget() { return parent; }
+    }
+
     abstract static class ProtectedScreen extends Screen {
         protected ProtectedScreen(Component title) { super(title); }
         @Override public final boolean shouldCloseOnEsc() { return true; }
         protected void beforeClose() {}
+        Screen closeTarget() { return null; }
         @Override public final void onClose() {
             beforeClose();
-            minecraft.gui.setScreen(null);
-            minecraft.pauseGame(false);
+            Screen target = closeTarget();
+            minecraft.gui.setScreen(target);
+            if (target == null) minecraft.pauseGame(false);
         }
         @Override public final boolean isPauseScreen() { return false; }
     }
