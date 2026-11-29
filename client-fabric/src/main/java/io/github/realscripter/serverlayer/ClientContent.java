@@ -36,6 +36,9 @@ final class ClientContent {
     private net.minecraft.client.resources.sounds.SimpleSoundInstance music;
     private long musicUntil, nextMusic;
     private boolean musicMuted;
+    private PlaylistWire.Playlist playlist;
+    private int trackIndex;
+    private long playlistUntil;
 
     boolean canPlayMusic() { return allows(ContentWire.MUSIC); }
     boolean musicMuted() { return musicMuted; }
@@ -46,6 +49,11 @@ final class ClientContent {
     }
 
     private void stopMusic() {
+        playlist = null;
+        stopTrack();
+    }
+
+    private void stopTrack() {
         if (music != null) Minecraft.getInstance().getSoundManager().stop(music);
         music = null;
     }
@@ -65,11 +73,47 @@ final class ClientContent {
         if (seconds < 1 || seconds > 600 || volume < 1 || volume > 100 || loop > 1 || !ContentWire.musicId(id)) return;
         nextMusic = now + 1_000_000_000L;
         stopMusic();
+        startTrack(minecraft, id, volume, loop == 1, now + seconds * 1_000_000_000L);
+    }
+
+    private void startTrack(Minecraft minecraft, String id, int volume, boolean loop, long until) {
         music = new net.minecraft.client.resources.sounds.SimpleSoundInstance(Identifier.parse(id),
             net.minecraft.sounds.SoundSource.MUSIC, volume / 100f, 1f, net.minecraft.util.RandomSource.create(),
-            loop == 1, 0, net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+            loop, 0, net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE, 0, 0, 0, true);
         minecraft.getSoundManager().play(music);
-        musicUntil = now + seconds * 1_000_000_000L;
+        musicUntil = until;
+    }
+
+    private void receivePlaylist(Minecraft minecraft, byte[] bytes) {
+        long now = System.nanoTime();
+        if (musicMuted || nextMusic - now > 0) return;
+        PlaylistWire.Playlist candidate;
+        try { candidate = PlaylistWire.decode(bytes); }
+        catch (IllegalArgumentException invalid) { return; }
+        stopMusic();
+        nextMusic = now + 1_000_000_000L;
+        playlist = candidate;
+        trackIndex = 0;
+        playlistUntil = now + playlist.maxSeconds() * 1_000_000_000L;
+        advancePlaylist(minecraft, now);
+    }
+
+    private void advancePlaylist(Minecraft minecraft, long now) {
+        stopTrack();
+        if (playlist == null || playlistUntil - now <= 0) {
+            playlist = null;
+            return;
+        }
+        if (trackIndex == playlist.tracks().size()) {
+            if (!playlist.repeat()) {
+                playlist = null;
+                return;
+            }
+            trackIndex = 0;
+        }
+        var track = playlist.tracks().get(trackIndex++);
+        long remaining = Math.min(track.seconds() * 1_000_000_000L, playlistUntil - now);
+        startTrack(minecraft, track.soundId(), track.volumePercent(), false, now + remaining);
     }
 
     private boolean allows(int feature) {
@@ -101,6 +145,10 @@ final class ClientContent {
 
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
         if (session != connection || !connected(minecraft)) return;
+        if (path.equals("content/playlist")) {
+            if (canPlayMusic()) receivePlaylist(minecraft, bytes);
+            return;
+        }
         if (path.equals("content/music")) {
             if (canPlayMusic()) receiveMusic(minecraft, bytes);
             return;
@@ -200,7 +248,8 @@ final class ClientContent {
     }
 
     private void tick(Minecraft minecraft) {
-        if (music != null && musicUntil - System.nanoTime() <= 0) stopMusic();
+        long now = System.nanoTime();
+        if (music != null && musicUntil - now <= 0 && connected(minecraft)) advancePlaylist(minecraft, now);
         if (!connected(minecraft)) {
             if (session != null) {
                 resetTransfer();

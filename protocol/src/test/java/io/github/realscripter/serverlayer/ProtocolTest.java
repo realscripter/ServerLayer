@@ -4,6 +4,18 @@ import java.util.Arrays;
 
 public final class ProtocolTest {
     public static void main(String[] args) {
+        var tracks = java.util.List.of(
+            new io.github.realscripter.serverlayer.api.ServerLayerMedia.Track("minecraft:music.game", 10, 60),
+            new io.github.realscripter.serverlayer.api.ServerLayerMedia.Track("serverlayer:music/boss", 20, 90));
+        byte[] playlist = PlaylistWire.encode(tracks, true, 45);
+        if (!PlaylistWire.decode(playlist).equals(new PlaylistWire.Playlist(tracks, true, 45)))
+            throw new AssertionError("Playlist round trip failed");
+        for (int n = 0; n < playlist.length; n++) {
+            try {
+                PlaylistWire.decode(java.util.Arrays.copyOf(playlist, n));
+                throw new AssertionError("Truncated playlist accepted");
+            } catch (IllegalArgumentException expected) { }
+        }
         if (!ContentWire.musicId("minecraft:music.game") || !ContentWire.musicId("serverlayer:music/boss-1")
             || ContentWire.musicId("https://example.invalid/track.ogg")
             || ContentWire.musicId("serverlayer:music/../track")

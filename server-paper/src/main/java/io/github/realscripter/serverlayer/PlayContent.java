@@ -235,6 +235,18 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         return true;
     }
 
+    @Override public boolean playPlaylist(UUID id, java.util.List<Track> tracks, boolean repeat, int maxSeconds) {
+        byte[] payload = PlaylistWire.encode(tracks, repeat, maxSeconds);
+        Player player = mediaPlayer(id, ContentWire.MUSIC);
+        if (player == null) return false;
+        Session session = sessions.get(id);
+        long now = System.nanoTime();
+        if (session.nextMusic - now > 0) return false;
+        session.nextMusic = now + 1_000_000_000L;
+        send(player, "serverlayer:playlist", payload);
+        return true;
+    }
+
     @Override public boolean stopMusic(UUID id) {
         Player player = mediaPlayer(id, ContentWire.MUSIC);
         if (player == null) return false;

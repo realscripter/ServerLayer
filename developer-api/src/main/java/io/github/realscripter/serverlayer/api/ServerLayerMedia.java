@@ -9,6 +9,11 @@ public interface ServerLayerMedia {
     /** Starts one track from Minecraft or the active resource packs. Replaces the previous track. */
     boolean playMusic(UUID player, String soundId, int seconds, int volumePercent, boolean loop);
 
+    record Track(String soundId, int seconds, int volumePercent) {}
+
+    /** Plays up to eight tracks in order. Repeat is bounded by maxSeconds (up to 600). */
+    boolean playPlaylist(UUID player, java.util.List<Track> tracks, boolean repeat, int maxSeconds);
+
     boolean stopMusic(UUID player);
 
     /** Sends a small cosmetic burst around this player, visible only to them. */
