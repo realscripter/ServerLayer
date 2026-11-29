@@ -80,3 +80,8 @@ The pause menu's ServerLayer options let players block custom menus, reduce
 camera motion, and mute ServerLayer music. These choices stay on the client
 and are remembered across server switches and Minecraft restarts. Press F9 to disconnect immediately
 from a ServerLayer server. The keyboard shortcut can be changed in Controls.
+
+Under ServerLayer options, **Server content** lists the currently active package
+and its capabilities. **Withdraw permission** stops ServerLayer content for
+that connection, even if the server reloads its package. Rejoin to receive a
+new consent prompt. Minecraft's own server features continue to work.

@@ -27,6 +27,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         boolean accepted;
         boolean sent;
         boolean confirmed;
+        boolean revoked;
         int offset;
         long nextOpen;
         long nextAction;
@@ -98,10 +99,23 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         String value = event.getIdentifier().value();
         if (value.equals("ready")) {
             receive(ContentWire.READY, game.getPlayer(), new byte[]{1});
+        } else if (value.equals("revoke")) {
+            UUID id = game.getPlayer().getUniqueId();
+            Session session = sessions.get(id);
+            if (session == null || session.revoked) return;
+            session.revoked = true;
+            session.confirmed = false;
+            session.sent = false;
+            session.accepted = false;
+            session.token = null;
+            session.action = null;
+            session.allowed = java.util.Set.of();
+            transfers.remove(id);
+            remember("Content consent withdrawn by " + game.getPlayer().getName());
         } else if (value.matches("accept/[a-f0-9]{64}")) {
             Player player = game.getPlayer();
             var session = sessions.get(player.getUniqueId());
-            if (session == null || !session.requested || session.accepted ||
+            if (session == null || session.revoked || !session.requested || session.accepted ||
                 !value.substring(7).equals(java.util.HexFormat.of().formatHex(pack.digest))) return;
             session.accepted = true;
             transfers.addLast(player.getUniqueId());
@@ -118,7 +132,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         } else if (value.equals("loaded")) {
             Player player = game.getPlayer();
             var session = sessions.get(player.getUniqueId());
-            if (session == null || !session.sent || session.confirmed) return;
+            if (session == null || session.revoked || !session.sent || session.confirmed) return;
             session.confirmed = true;
             remember("Client loaded " + pack.bytes.length + " bytes: " + player.getName());
             new io.github.realscripter.serverlayer.api.ServerLayerReadyEvent(player).callEvent();
@@ -166,7 +180,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         var session = sessions.get(player.getUniqueId());
         if (session == null) return;
         if (channel.equals(ContentWire.READY)) {
-            if (session.requested || !(bytes.length == 0 || (bytes.length == 1 && bytes[0] == 1))) return;
+            if (session.revoked || session.requested || !(bytes.length == 0 || (bytes.length == 1 && bytes[0] == 1))) return;
             session.requested = true;
             remember("Content requested by " + player.getName());
             byte flags = (byte) pack.flags;
@@ -415,7 +429,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                     session.action = null;
                     session.allowed = java.util.Set.of();
                     Player player = plugin.getServer().getPlayer(id);
-                    if (hadRequested && player != null)
+                    if (hadRequested && !session.revoked && player != null)
                         send(player, ContentWire.REFRESH, new byte[0]);
                 });
                 note("Reloaded UI package (" + pack.bytes.length + " bytes).");

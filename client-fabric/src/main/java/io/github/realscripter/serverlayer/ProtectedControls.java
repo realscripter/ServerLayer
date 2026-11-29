@@ -49,6 +49,43 @@ final class ProtectedControls {
         return Component.literal(content.musicMuted() ? "Allow server music" : "Mute server music");
     }
 
+    private static final class ContentOverview extends ProtectedScreen {
+        private final Screen parent;
+        private final ClientContent content;
+
+        ContentOverview(Screen parent, ClientContent content) {
+            super(Component.literal("Server content"));
+            this.parent = parent;
+            this.content = content;
+        }
+
+        @Override protected void init() {
+            int w = Math.min(200, width - 16);
+            int x = (width - w) / 2;
+            int y = Math.max(72, height / 2 + 34);
+            var revoke = addRenderableWidget(Button.builder(Component.literal("Withdraw permission"), button -> {
+                content.revokeConsent();
+                button.active = false;
+            }).bounds(x, y, w, 20).build());
+            revoke.active = content.hasContentConsent();
+            addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> onClose())
+                .bounds(x, y + 24, w, 20).build());
+        }
+
+        @Override public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+                int mouseX, int mouseY, float tick) {
+            super.extractRenderState(graphics, mouseX, mouseY, tick);
+            int y = Math.max(6, height / 2 - 70);
+            graphics.centeredText(font, title, width / 2, y, 0xFFFFFFFF);
+            for (String line : content.activeContentDetails()) {
+                y += 11;
+                graphics.centeredText(font, line, width / 2, y, 0xFFE3EBEF);
+            }
+        }
+
+        @Override Screen closeTarget() { return parent; }
+    }
+
     private static final class OptionsScreen extends ProtectedScreen {
         private final Screen parent;
         private final ClientContent content;
@@ -62,7 +99,7 @@ final class ProtectedControls {
         @Override protected void init() {
             int buttonWidth = Math.min(200, width - 16);
             int x = (width - buttonWidth) / 2;
-            int y = Math.max(24, (height - FOOTER - 96) / 2);
+            int y = Math.max(24, (height - FOOTER - 120) / 2);
             addRenderableWidget(Button.builder(menuLabel(), button -> {
                 content.toggleMenus();
                 button.setMessage(menuLabel());
@@ -75,8 +112,10 @@ final class ProtectedControls {
                 content.toggleMusicMute();
                 button.setMessage(musicLabel(content));
             }).bounds(x, y + 48, buttonWidth, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Server content"), button ->
+                minecraft.gui.setScreen(new ContentOverview(this, content))).bounds(x, y + 72, buttonWidth, 20).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> onClose())
-                .bounds(x, y + 72, buttonWidth, 20).build());
+                .bounds(x, y + 96, buttonWidth, 20).build());
         }
 
         private Component menuLabel() {

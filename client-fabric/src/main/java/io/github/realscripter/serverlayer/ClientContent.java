@@ -24,6 +24,7 @@ final class ClientContent {
     private long shownAt;
     private LoadingScreen loading;
     private boolean reloading;
+    private boolean consentRevoked;
     private Ui packedUi;
     private Ui pendingUi;
     private UUID pendingToken;
@@ -190,7 +191,7 @@ final class ClientContent {
     }
 
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
-        if (session != connection || !connected(minecraft)) return;
+        if (consentRevoked || session != connection || !connected(minecraft)) return;
         if (path.equals("content/playlist")) {
             if (canPlayMusic()) receivePlaylist(minecraft, bytes);
             return;
@@ -277,11 +278,12 @@ final class ClientContent {
     boolean holdWorldScreen(Minecraft minecraft) {
         if (!connected(minecraft) || minecraft.player == null || minecraft.level == null) return false;
         if (session != active.get()) {
+            consentRevoked = false;
             resetTransfer();
             session = active.get();
             hideVanilla = false;
         }
-        if (reloading) return false;
+        if (consentRevoked || reloading) return false;
         if (!requested) {
             requested = true;
             send("ready");
@@ -307,10 +309,12 @@ final class ClientContent {
         }
         Connection current = active.get();
         if (session != current) {
+            consentRevoked = false;
             resetTransfer();
             session = current;
             hideVanilla = false;
         }
+        if (consentRevoked) return;
         var screen = minecraft.gui.screen();
         if (!requested && minecraft.player != null && minecraft.level != null && screen == null) {
             requested = true;
@@ -340,6 +344,32 @@ final class ClientContent {
             pendingUi = null;
             pendingToken = null;
         }
+    }
+
+    boolean hasContentConsent() {
+        return packedUi != null && !consentRevoked;
+    }
+
+    java.util.List<String> activeContentDetails() {
+        if (consentRevoked) return java.util.List.of("Permission withdrawn for this connection.");
+        if (!hasContentConsent()) return java.util.List.of("No server content is active.");
+        var lines = new java.util.ArrayList<String>();
+        lines.add(String.format(Locale.ROOT, "Package downloaded: %.1f KB", offeredSize / 1000.0));
+        lines.add(menusDisabled ? "Server menus (blocked locally)" : "Custom menus and images");
+        if (allows(ContentWire.HUD)) lines.add("On-screen HUD information");
+        if (allows(ContentWire.CAMERA)) lines.add(reducedMotion ? "Camera effects (blocked locally)" : "Camera effects");
+        if (allows(ContentWire.MUSIC)) lines.add(musicMuted ? "Server music (muted locally)" : "Background music");
+        if (allows(ContentWire.FEEDBACK)) lines.add("Notices and notification sounds");
+        if (allows(ContentWire.PARTICLES)) lines.add("Particles around your character");
+        if (hideVanilla) lines.add("ServerLayer disconnect button");
+        return lines;
+    }
+
+    void revokeConsent() {
+        if (!hasContentConsent()) return;
+        send("revoke");
+        resetTransfer();
+        consentRevoked = true;
     }
 
     void terminateSession() {
