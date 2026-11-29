@@ -231,8 +231,7 @@ final class ClientContent {
         if (requested && !complete && data == null && waitTicks > 0 && waitTicks % 10 == 0)
             send("ready");
         if (requested && !complete && ++waitTicks > 400) {
-            complete = true;
-            data = null;
+            cancelDownload();
             if (minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
             return;
         }
@@ -246,6 +245,13 @@ final class ClientContent {
             pendingUi = null;
             pendingToken = null;
         }
+    }
+
+    private void cancelDownload() {
+        if (complete) return;
+        if (data != null && hash != null) send("cancel/" + java.util.HexFormat.of().formatHex(hash));
+        complete = true;
+        data = hash = null;
     }
 
     private void accept(Minecraft minecraft, byte[] bytes) {
@@ -284,8 +290,7 @@ final class ClientContent {
             send("loaded");
         } catch (IOException | IllegalArgumentException | NoSuchAlgorithmException invalid) {
             org.slf4j.LoggerFactory.getLogger("ServerLayer").warn("Rejected server content after {} bytes ({})", received, invalid.getClass().getSimpleName());
-            complete = true;
-            data = null;
+            cancelDownload();
             pendingUi = null;
             if (minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
         }
@@ -377,6 +382,15 @@ final class ClientContent {
 
     private final class LoadingScreen extends ProtectedControls.ProtectedScreen {
         LoadingScreen() { super(Component.literal("Loading server content")); }
+
+        @Override protected void init() {
+            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("Cancel download"),
+                button -> onClose()).bounds(width / 2 - 65, height / 2 + 26, 130, 20).build());
+        }
+
+        @Override protected void beforeClose() {
+            if (loading == this) cancelDownload();
+        }
 
         @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
             drawProgress(graphics, font, width, height / 2);

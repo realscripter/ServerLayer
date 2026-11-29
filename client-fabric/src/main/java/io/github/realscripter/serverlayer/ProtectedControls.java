@@ -52,7 +52,9 @@ final class ProtectedControls {
     abstract static class ProtectedScreen extends Screen {
         protected ProtectedScreen(Component title) { super(title); }
         @Override public final boolean shouldCloseOnEsc() { return true; }
+        protected void beforeClose() {}
         @Override public final void onClose() {
+            beforeClose();
             minecraft.gui.setScreen(null);
             minecraft.pauseGame(false);
         }

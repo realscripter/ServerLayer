@@ -106,6 +106,15 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             session.accepted = true;
             transfers.addLast(player.getUniqueId());
             remember("Download accepted by " + player.getName());
+        } else if (value.matches("cancel/[a-f0-9]{64}")) {
+            Player player = game.getPlayer();
+            UUID id = player.getUniqueId();
+            Session session = sessions.get(id);
+            if (session == null || !session.accepted || session.confirmed ||
+                !value.substring(7).equals(java.util.HexFormat.of().formatHex(pack.digest))) return;
+            transfers.remove(id);
+            session.sent = false;
+            remember("Download canceled by " + player.getName());
         } else if (value.equals("loaded")) {
             Player player = game.getPlayer();
             var session = sessions.get(player.getUniqueId());
