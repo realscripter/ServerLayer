@@ -24,6 +24,10 @@ public final class ServerLayerClient implements ClientModInitializer {
         content = new ClientContent(ACTIVE::get);
     }
 
+    public static int motionBlurStrength(net.minecraft.client.Minecraft minecraft) {
+        return content == null ? 0 : content.motionBlurStrength(minecraft);
+    }
+
     public static boolean holdWorldScreen(net.minecraft.client.Minecraft minecraft) {
         return content != null && content.holdWorldScreen(minecraft);
     }

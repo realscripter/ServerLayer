@@ -18,3 +18,14 @@ ServerLayer lets a Minecraft server add features through one client mod. It chec
 Run `./gradlew build` with Java 25. On Windows, use `gradlew.bat build`. The two JARs are in `client-fabric/build/libs` and `server-paper/build/libs`.
 
 See [the test server instructions](integration-tests/README.md) and [the development plan](documentation/roadmap.md). This is an early release. See the [UI package and API guide](documentation/ui.md). Scripts, custom blocks and additional UI components are planned.
+
+## Camera effects
+
+On Paper 26.2 with the matching Fabric mod, an operator can run
+`/customeffect motionblur 5 3` to blur their view while turning for five seconds.
+Duration can be 0.25–30 seconds and strength can be 1–5. The effect respects the
+client's background blur setting when it is off.
+
+The renderer is bundled with the mod. Installing this version requires starting
+the client with the updated JAR once. Running the command again while connected
+takes effect immediately.

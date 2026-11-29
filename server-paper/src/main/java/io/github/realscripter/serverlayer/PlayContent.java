@@ -108,6 +108,13 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         }
     }
 
+    boolean motionBlur(Player player, int milliseconds, int strength) {
+        if (!sessions.containsKey(player.getUniqueId())) return false;
+        send(player, "serverlayer:motionblur",
+            ByteBuffer.allocate(5).putInt(milliseconds).put((byte) strength).array());
+        return true;
+    }
+
     private void send(Player player, String channel, byte[] bytes) {
         String path = "content/" + channel.substring(channel.indexOf(':') + 1);
         if (channel.equals(ContentWire.UI)) {

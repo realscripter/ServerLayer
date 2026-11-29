@@ -31,6 +31,12 @@ final class ClientContent {
     private byte[] uiFrame;
     private String hud = "";
     private int uiOffset;
+    private long motionBlurUntil;
+    private int motionBlurStrength;
+
+    int motionBlurStrength(Minecraft minecraft) {
+        return System.nanoTime() < motionBlurUntil && connected(minecraft) ? motionBlurStrength : 0;
+    }
 
     ClientContent(java.util.function.Supplier<Connection> active) {
         this.active = active;
@@ -51,6 +57,16 @@ final class ClientContent {
 
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
         if (session != connection || !connected(minecraft)) return;
+        if (path.equals("content/motionblur")) {
+            if (bytes.length != 5) return;
+            var payload = ByteBuffer.wrap(bytes);
+            int milliseconds = payload.getInt();
+            int strength = payload.get();
+            if (milliseconds < 250 || milliseconds > 30_000 || strength < 1 || strength > 5) return;
+            motionBlurStrength = strength;
+            motionBlurUntil = System.nanoTime() + milliseconds * 1_000_000L;
+            return;
+        }
         if (path.equals("content/hud")) {
             if (!complete || bytes.length > 144) return;
             String value = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
@@ -103,6 +119,7 @@ final class ClientContent {
         data = hash = uiFrame = null;
         uiOffset = 0;
         hud = "";
+        motionBlurUntil = 0;
         packedUi = pendingUi = null;
         pendingToken = null;
         received = waitTicks = 0;

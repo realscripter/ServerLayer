@@ -88,13 +88,45 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
     }
 
     @Override public java.util.List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length != 1 || !sender.hasPermission("serverlayer.admin")) return java.util.List.of();
+        if (!sender.hasPermission("serverlayer.admin")) return java.util.List.of();
+        if (command.getName().equals("customeffect")) {
+            var choices = switch (args.length) {
+                case 1 -> java.util.List.of("motionblur");
+                case 2 -> java.util.List.of("1", "3", "5", "10");
+                case 3 -> java.util.List.of("1", "2", "3", "4", "5");
+                default -> java.util.List.<String>of();
+            };
+            return choices.stream().filter(word -> word.startsWith(args[args.length - 1])).toList();
+        }
+        if (args.length != 1) return java.util.List.of();
         String prefix = args[0].toLowerCase(java.util.Locale.ROOT);
         return java.util.List.of("status", "version", "reload", "log").stream()
             .filter(word -> word.startsWith(prefix)).toList();
     }
 
+    private boolean customEffect(CommandSender sender, String[] args) {
+        if (!(sender instanceof org.bukkit.entity.Player player)) {
+            sender.sendMessage("Run this command in game.");
+            return true;
+        }
+        if (args.length != 3 || !args[0].equalsIgnoreCase("motionblur")) return false;
+        try {
+            double seconds = Double.parseDouble(args[1]);
+            int strength = Integer.parseInt(args[2]);
+            if (!Double.isFinite(seconds) || seconds < 0.25 || seconds > 30 || strength < 1 || strength > 5) {
+                sender.sendMessage("Duration must be 0.25–30 seconds and strength must be 1–5.");
+                return true;
+            }
+            if (!content.motionBlur(player, (int) Math.round(seconds * 1000), strength))
+                sender.sendMessage("ServerLayer is still connecting. Rejoin if the issue persists.");
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
+        return true;
+    }
+
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equals("customeffect")) return customEffect(sender, args);
         if (args.length == 1 && args[0].equals("reload")) { content.reload(sender); return true; }
         if (args.length == 1 && args[0].equals("log")) { content.log(sender); return true; }
         if (args.length > 1 || (args.length == 1 && !args[0].equals("status") && !args[0].equals("version"))) return false;
