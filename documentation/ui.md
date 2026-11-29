@@ -53,3 +53,26 @@ Server-controlled UI can't edit the ServerLayer footer or its Disconnect button.
 the native pause menu. `ui.hide-vanilla-disconnect` can hide the original disconnect button only.
 The default leaves both buttons visible. `ui.open-on-join` is false by default. Use
 `/serverlayer ui` as an operator to open the active pack manually.
+
+## Canvas builder
+
+The builder adds themes, normalized rectangles, row and column layouts, progress bars,
+in-memory textures and server-side button callbacks. These helpers compile down to the
+existing wire format. A plugin can replace a screen by opening an updated canvas. Escape
+and Disconnect remain outside this API.
+
+```java
+var ui = UiBuilder.screen("Quests")
+    .panel(new UiRect(180, 130, 640, 660), UiTheme.OCEAN.top(), UiTheme.OCEAN.bottom())
+    .label(230, 200, "Daily quests", UiTheme.OCEAN.heading())
+    .progress(new UiRect(230, 330, 530, 24), 0.65, UiTheme.OCEAN.bottom(), UiTheme.OCEAN.accent())
+    .button(new UiRect(230, 470, 530, 115), 1, "View rewards", click -> {
+        if (player.hasPermission("quests.rewards")) showRewards(player);
+    })
+    .build();
+api.open(player.getUniqueId(), ui);
+```
+
+For a ready-made menu, use `UiLayouts.choices`. For arrays of pixels already prepared by
+your Paper plugin, use `UiTexture`. The API cannot instruct the client to read paths,
+open external URLs, start processes, or run downloaded code.

@@ -9,4 +9,8 @@ public interface ServerLayerUi {
 
     /** Opens or updates the player's canvas. The callback receives only IDs declared by this canvas. */
     boolean open(UUID player, Ui ui, IntConsumer action);
+
+    default boolean open(UUID player, UiScreen screen) {
+        return open(player, screen.canvas(), id -> screen.dispatch(player, id));
+    }
 }

@@ -7,7 +7,7 @@ import java.util.Arrays;
 
 public final class Protocol {
     public static final String MINECRAFT = "26.2";
-    public static final String VERSION = "0.2.2";
+    public static final String VERSION = "0.2.4";
     public static final String NAMESPACE = "serverlayer";
     public static final String COOKIE_PREFIX = "handshake/";
     public static final int NONCE_SIZE = 32;
