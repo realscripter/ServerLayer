@@ -1,11 +1,11 @@
 name: ServerLayer
-version: 0.2.4
+version: 0.2.5
 main: io.github.realscripter.serverlayer.ServerLayerPlugin
 api-version: '26.2'
 softdepend: [ViaVersion, ProtocolSupport]
 commands:
   serverlayer:
-    usage: /serverlayer [status|version|ui|reload|log]
+    usage: /serverlayer [status|version|reload|log]
     permission: serverlayer.admin
 permissions:
   serverlayer.admin:

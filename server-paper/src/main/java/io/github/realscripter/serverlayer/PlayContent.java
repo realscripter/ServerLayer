@@ -24,6 +24,7 @@ final class PlayContent implements Listener, ServerLayerUi {
     private static final class Session {
         boolean requested;
         boolean sent;
+        boolean confirmed;
         int offset;
         long nextOpen;
         long nextAction;
@@ -83,6 +84,13 @@ final class PlayContent implements Listener, ServerLayerUi {
         String value = event.getIdentifier().value();
         if (value.equals("ready")) {
             receive(ContentWire.READY, game.getPlayer(), new byte[]{1});
+        } else if (value.equals("loaded")) {
+            Player player = game.getPlayer();
+            var session = sessions.get(player.getUniqueId());
+            if (session == null || !session.sent || session.confirmed) return;
+            session.confirmed = true;
+            new io.github.realscripter.serverlayer.api.ServerLayerReadyEvent(player).callEvent();
+            if (pack.openOnJoin && session.token == null) openPack(player);
         } else if (value.startsWith("action/") && value.length() <= 50) {
             String[] parts = value.split("/", -1);
             if (parts.length != 3 || parts[1].length() != 36 || !parts[2].matches("[0-9]{1,5}")) return;
@@ -155,17 +163,16 @@ final class PlayContent implements Listener, ServerLayerUi {
             send(player, ContentWire.CONTENT, frame);
             if (session.sent) {
                 remember("Sent " + pack.bytes.length + " bytes to " + player.getName());
-                if (pack.openOnJoin) demo(player);
             }
         }
     }
 
     @Override public boolean isReady(UUID player) {
         var session = sessions.get(player);
-        return session != null && session.sent;
+        return session != null && session.confirmed;
     }
 
-    boolean demo(Player player) {
+    private boolean openPack(Player player) {
         return open(player.getUniqueId(), pack.ui, id -> player.sendMessage("ServerLayer UI button " + id));
     }
 
@@ -175,7 +182,7 @@ final class PlayContent implements Listener, ServerLayerUi {
         var session = sessions.get(id);
         Player player = plugin.getServer().getPlayer(id);
         long now = System.nanoTime();
-        if (session == null || !session.sent || player == null || session.nextOpen - now > 0) return false;
+        if (session == null || !session.confirmed || player == null || session.nextOpen - now > 0) return false;
         byte[] data = ui == pack.ui ? new byte[0] : ContentWire.encode(ui);
         if (data.length > 24_000) throw new IllegalArgumentException("Interactive canvas exceeds 24 KB");
         session.nextOpen = now + 500_000_000L;
@@ -246,6 +253,7 @@ final class PlayContent implements Listener, ServerLayerUi {
                     boolean hadRequested = session.requested;
                     session.offset = 0;
                     session.sent = false;
+                    session.confirmed = false;
                     session.requested = false;
                     session.token = null;
                     session.action = null;

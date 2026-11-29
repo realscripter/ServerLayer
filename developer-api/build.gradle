@@ -1,2 +1,5 @@
 java { withSourcesJar() }
 jar { archiveBaseName = 'serverlayer-api' }
+
+repositories { maven { url = 'https://repo.papermc.io/repository/maven-public/' } }
+dependencies { compileOnly 'io.papermc.paper:paper-api:26.2.build.135-stable' }

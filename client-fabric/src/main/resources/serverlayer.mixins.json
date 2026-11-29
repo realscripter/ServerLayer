@@ -1,6 +1,6 @@
 {
   "required": true,
   "package": "io.github.realscripter.serverlayer.mixin",
-  "client": ["ConfigurationCookieMixin"],
+  "client": ["ConfigurationCookieMixin", "VanillaLoadingMixin"],
   "injectors": {"defaultRequire": 1}
 }

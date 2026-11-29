@@ -90,17 +90,13 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
     @Override public java.util.List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         if (args.length != 1 || !sender.hasPermission("serverlayer.admin")) return java.util.List.of();
         String prefix = args[0].toLowerCase(java.util.Locale.ROOT);
-        return java.util.List.of("status", "version", "ui", "reload", "log").stream()
+        return java.util.List.of("status", "version", "reload", "log").stream()
             .filter(word -> word.startsWith(prefix)).toList();
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 1 && args[0].equals("reload")) { content.reload(sender); return true; }
         if (args.length == 1 && args[0].equals("log")) { content.log(sender); return true; }
-        if (args.length == 1 && args[0].equals("ui") && sender instanceof org.bukkit.entity.Player player) {
-            if (!content.demo(player)) sender.sendMessage("ServerLayer content is not ready.");
-            return true;
-        }
         if (args.length > 1 || (args.length == 1 && !args[0].equals("status") && !args[0].equals("version"))) return false;
         sender.sendMessage("ServerLayer " + Protocol.VERSION + " · Minecraft " + Protocol.MINECRAFT
             + " · Required: " + required + " · Direct: " + directOnly + " · Pending: " + (MAX_PENDING - permits.availablePermits()));

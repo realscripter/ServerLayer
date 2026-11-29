@@ -51,8 +51,7 @@ buttons, so receiving a callback alone does not grant permission.
 
 Server-controlled UI can't edit the ServerLayer footer or its Disconnect button. Escape opens
 the native pause menu. `ui.hide-vanilla-disconnect` can hide the original disconnect button only.
-The default leaves both buttons visible. `ui.open-on-join` is false by default. Use
-`/serverlayer ui` as an operator to open the active pack manually.
+The default leaves both buttons visible. `ui.open-on-join` is false by default. Open player screens from a Paper plugin with the API.
 
 ## Canvas builder
 
@@ -76,3 +75,18 @@ api.open(player.getUniqueId(), ui);
 For a ready-made menu, use `UiLayouts.choices`. For arrays of pixels already prepared by
 your Paper plugin, use `UiTexture`. The API cannot instruct the client to read paths,
 open external URLs, start processes, or run downloaded code.
+
+## Connecting a plugin to the mod
+
+Listen to `ServerLayerReadyEvent` and get the API from Bukkit's ServicesManager. From that
+event onward you can call `api.open(player.getUniqueId(), screen)`. The event fires again
+after a content reload that the client acknowledges.
+
+## Items and block visuals
+
+`new PackModel(Material.PAPER, new NamespacedKey("example", "ticket")).item(1)` makes an item
+with a namespaced model. Define that model with `assets/example/items/ticket.json` and
+include its model and PNG in a Minecraft resource pack distributed by your server.
+`PackModel.blockVisual(location)` places the same model visually, centered at a block.
+Use a real block or your plugin's own server-side rules for collision, mining, drops
+and interactions. Neither helper dynamically registers Minecraft item or block types.

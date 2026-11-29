@@ -24,6 +24,19 @@ public final class ServerLayerClient implements ClientModInitializer {
         content = new ClientContent(ACTIVE::get);
     }
 
+    public static boolean holdWorldScreen(net.minecraft.client.Minecraft minecraft) {
+        return content != null && content.holdWorldScreen(minecraft);
+    }
+
+    public static boolean drawingWorldContent(net.minecraft.client.Minecraft minecraft) {
+        return content != null && content.drawingWorldContent(minecraft);
+    }
+
+    public static void drawWorldContent(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+                                        net.minecraft.client.gui.Font font, int width, int centerY) {
+        content.drawProgress(graphics, font, width, centerY);
+    }
+
     public static boolean receive(Identifier key, byte[] bytes, Connection connection) {
         if (!key.getNamespace().equals(Protocol.NAMESPACE) || !key.getPath().startsWith("content/")) return false;
         if (content != null && ACTIVE.get() == connection && bytes.length <= ContentWire.CHUNK + 5) {
