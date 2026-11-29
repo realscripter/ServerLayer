@@ -34,7 +34,7 @@ final class ProtectedControls {
             }).bounds(x, height - 30, 101, 20).build());
             ScreenEvents.afterExtract(screen).register((current, graphics, mx, my, tick) -> {
                 graphics.nextStratum();
-                graphics.text(Screens.getFont(screen), "ServerLayer connected", x, height - 43, 0xFF8DDCF5);
+                graphics.centeredText(Screens.getFont(screen), "ServerLayer", x + 50, height - 43, 0xFF8DDCF5);
             });
         });
     }

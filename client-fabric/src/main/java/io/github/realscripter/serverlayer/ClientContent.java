@@ -29,11 +29,12 @@ final class ClientContent {
     private int received, waitTicks;
     private long shownAt;
     private LoadingScreen loading;
+    private boolean reloading;
     private Ui packedUi;
     private Ui pendingUi;
     private UUID pendingToken;
     private long lastAutomaticOpen, resumeUiAt, lastRefresh;
-    private static final Channel READY = new Channel(ContentWire.READY, 0);
+    private static final Channel READY = new Channel(ContentWire.READY, 1);
     private static final Channel CONTENT = new Channel(ContentWire.CONTENT, ContentWire.CHUNK + 5);
     private static final Channel UI = new Channel(ContentWire.UI, 24_016);
     private static final Channel REFRESH = new Channel(ContentWire.REFRESH, 0);
@@ -48,11 +49,19 @@ final class ClientContent {
             if (bytes.length != 0 || !requested || (lastRefresh != 0 && now - lastRefresh < 1_000_000_000L)) return;
             lastRefresh = now;
             resetTransfer();
+            reloading = true;
             if (minecraft.gui.screen() instanceof CanvasScreen) minecraft.gui.setScreen(null);
         });
         registerOutbound(READY);
         registerOutbound(ACTION);
         ProtectedControls.install(this);
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) -> {
+            if (!(screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen)) return;
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(screen).register((current, graphics, x, y, delta) -> {
+                if (connected(minecraft) && !reloading && (!requested || !complete || data != null))
+                    drawProgress(graphics, screen.getFont(), width, Math.max(28, height - 33));
+            });
+        });
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
@@ -83,6 +92,7 @@ final class ClientContent {
         pendingToken = null;
         received = waitTicks = 0;
         loading = null;
+        reloading = false;
     }
 
     private void tick(Minecraft minecraft) {
@@ -101,14 +111,24 @@ final class ClientContent {
             session = current;
             hideVanilla = false;
         }
-        // Wait for Minecraft's own Loading world screen to finish first.
-        if (!requested && minecraft.player != null && minecraft.level != null && minecraft.gui.screen() == null) {
+        var screen = minecraft.gui.screen();
+        if (!requested && minecraft.player != null && minecraft.level != null &&
+            (screen == null || (!reloading && screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen))) {
             requested = true;
-            send(READY, new byte[0]);
-            loading = new LoadingScreen();
-            shownAt = System.nanoTime();
-            minecraft.gui.setScreen(loading);
+            // Paper only sends plugin messages to channels the client declared in the play phase.
+            var channels = java.util.List.of(Identifier.parse(ContentWire.CONTENT), Identifier.parse(ContentWire.UI),
+                Identifier.parse(ContentWire.REFRESH));
+            session.send(new ServerboundCustomPayloadPacket(new net.fabricmc.fabric.impl.networking.RegistrationPayload(
+                net.fabricmc.fabric.impl.networking.RegistrationPayload.REGISTER, channels)));
+            send(READY, new byte[] {1});
+            if (reloading) {
+                loading = new LoadingScreen();
+                shownAt = System.nanoTime();
+                minecraft.gui.setScreen(loading);
+            }
         }
+        if (requested && !complete && data == null && waitTicks > 0 && waitTicks % 10 == 0)
+            send(READY, new byte[]{1});
         if (requested && !complete && ++waitTicks > 400) {
             complete = true;
             data = null;
@@ -185,20 +205,24 @@ final class ClientContent {
             session.send(new ServerboundCustomPayloadPacket(new Frame(channel.type, data)));
     }
 
+    private void drawProgress(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int width, int y) {
+        int bar = Math.min(200, Math.max(24, width - 32));
+        int x = (width - bar) / 2;
+        int total = data == null ? 0 : data.length;
+        int filled = total == 0 ? 0 : bar * received / total;
+        graphics.centeredText(font, complete && total > 0 ? "Server content loaded" : "Loading server content", width / 2, y - 12, 0xFFFFFFFF);
+        graphics.fill(x, y, x + bar, y + 3, 0xFF343434);
+        graphics.fill(x, y, x + filled, y + 3, 0xFFB0E3F3);
+        String progress = total == 0 ? "Requesting server content..." :
+            String.format(Locale.ROOT, "%.4f MB / %.4f MB", received / 1_000_000.0, total / 1_000_000.0);
+        graphics.centeredText(font, progress, width / 2, y + 8, 0xFFD1D9E0);
+    }
+
     private final class LoadingScreen extends ProtectedControls.ProtectedScreen {
         LoadingScreen() { super(Component.literal("Loading server content")); }
 
         @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
-            int bar = Math.min(230, Math.max(24, width - 32));
-            int x = (width - bar) / 2, y = height / 2;
-            int total = data == null ? 0 : data.length;
-            int filled = total == 0 ? 0 : bar * received / total;
-            graphics.centeredText(font, "Loading server content...", width / 2, y - 20, 0xFFFFFFFF);
-            graphics.fill(x, y, x + bar, y + 6, 0xFF303942);
-            graphics.fill(x, y, x + filled, y + 6, 0xFF7ACDEB);
-            String progress = total == 0 ? "Waiting for content" :
-                String.format(Locale.ROOT, "%.4f MB / %.4f MB", received / 1_000_000.0, total / 1_000_000.0);
-            graphics.centeredText(font, progress, width / 2, y + 13, 0xFFD1D9E0);
+            drawProgress(graphics, font, width, height / 2);
             super.extractRenderState(graphics, mouseX, mouseY, tick);
         }
     }

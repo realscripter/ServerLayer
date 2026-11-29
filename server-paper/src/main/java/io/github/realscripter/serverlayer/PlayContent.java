@@ -75,6 +75,7 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
         Long expiration = approvals.remove(new Key(player.getUniqueId(), player.getAddress()));
         if (expiration != null && expiration - System.nanoTime() > 0)
             sessions.put(player.getUniqueId(), new Session());
+        else remember("No matching content session for " + player.getName());
     }
 
     @EventHandler public void quit(PlayerQuitEvent event) {
@@ -87,8 +88,12 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
         var session = sessions.get(player.getUniqueId());
         if (session == null) return;
         if (channel.equals(ContentWire.READY)) {
-            if (bytes.length != 0 || session.requested) return;
+            if (session.requested || !(bytes.length == 0 || (bytes.length == 1 && bytes[0] == 1))) return;
+            if (!player.getListeningPluginChannels().contains(ContentWire.CONTENT)) {
+                return;
+            }
             session.requested = true;
+            remember("Content requested by " + player.getName());
             transfers.addLast(player.getUniqueId());
             byte flags = (byte) ((pack.hideVanilla ? 1 : 0) | (pack.openOnJoin ? 2 : 0));
             byte[] header = ByteBuffer.allocate(1 + ContentWire.HEADER + pack.digest.length)
@@ -126,7 +131,10 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
             session.sent = session.offset == pack.bytes.length;
             if (!session.sent) transfers.addLast(id);
             player.sendPluginMessage(plugin, ContentWire.CONTENT, frame);
-            if (session.sent && pack.openOnJoin) demo(player);
+            if (session.sent) {
+                remember("Sent " + pack.bytes.length + " bytes to " + player.getName());
+                if (pack.openOnJoin) demo(player);
+            }
         }
     }
 
@@ -168,9 +176,13 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
             config.getBoolean("ui.hide-vanilla-disconnect", false), config.getBoolean("ui.open-on-join", false));
     }
 
-    private void note(String message) {
+    private void remember(String message) {
         if (history.size() >= 24) history.removeFirst();
         history.addLast(java.time.LocalTime.now().withNano(0) + " " + message);
+    }
+
+    private void note(String message) {
+        remember(message);
         plugin.getLogger().info(message);
     }
 
