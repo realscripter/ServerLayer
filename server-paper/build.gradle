@@ -7,3 +7,6 @@ jar {
     archiveBaseName = 'serverlayer-paper-26.2'
     from project(':protocol').sourceSets.main.output
 }
+
+dependencies { implementation project(':developer-api') }
+jar { from project(':developer-api').sourceSets.main.output }

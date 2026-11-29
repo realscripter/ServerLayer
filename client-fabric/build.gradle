@@ -24,3 +24,6 @@ loom {
         }
     }
 }
+
+dependencies { implementation project(':developer-api') }
+jar { from project(':developer-api').sourceSets.main.output }

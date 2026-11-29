@@ -1,0 +1,2 @@
+java { withSourcesJar() }
+jar { archiveBaseName = 'serverlayer-api' }

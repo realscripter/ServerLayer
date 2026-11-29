@@ -1,0 +1,235 @@
+package io.github.realscripter.serverlayer;
+
+import io.github.realscripter.serverlayer.api.ServerLayerUi;
+import io.github.realscripter.serverlayer.api.Ui;
+import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntConsumer;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.ServicePriority;
+import org.bukkit.plugin.messaging.PluginMessageListener;
+import org.bukkit.scheduler.BukkitTask;
+
+final class PlayContent implements Listener, PluginMessageListener, ServerLayerUi {
+    private record Key(UUID player, InetSocketAddress address) {}
+    private static final class Session {
+        boolean requested;
+        boolean sent;
+        int offset;
+        long nextOpen;
+        long nextAction;
+        UUID token;
+        java.util.Set<Integer> allowed = java.util.Set.of();
+        IntConsumer action;
+    }
+
+    private final ServerLayerPlugin plugin;
+    private final Map<Key, Long> approvals = new ConcurrentHashMap<>();
+    private final Map<UUID, Session> sessions = new HashMap<>();
+    private final java.util.ArrayDeque<UUID> transfers = new java.util.ArrayDeque<>();
+    private record Pack(Ui ui, byte[] bytes, byte[] digest, boolean hideVanilla, boolean openOnJoin) {}
+    private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
+    private Pack pack;
+    private boolean reloading;
+    private long reloadAllowedAt;
+    private final BukkitTask ticker;
+
+    PlayContent(ServerLayerPlugin plugin) {
+        this.plugin = plugin;
+        try {
+            pack = prepare(plugin.getConfig());
+        } catch (Exception problem) {
+            note("UI JAR rejected during startup. Using the sample.");
+            try { pack = prepare(new org.bukkit.configuration.file.YamlConfiguration()); }
+            catch (Exception impossible) { throw new IllegalStateException(impossible); }
+        }
+        note("Ready. UI size: " + pack.bytes.length + " bytes.");
+        var server = plugin.getServer();
+        var messenger = server.getMessenger();
+        messenger.registerOutgoingPluginChannel(plugin, ContentWire.CONTENT);
+        messenger.registerOutgoingPluginChannel(plugin, ContentWire.UI);
+        messenger.registerOutgoingPluginChannel(plugin, ContentWire.REFRESH);
+        messenger.registerIncomingPluginChannel(plugin, ContentWire.READY, this);
+        messenger.registerIncomingPluginChannel(plugin, ContentWire.ACTION, this);
+        server.getPluginManager().registerEvents(this, plugin);
+        server.getServicesManager().register(ServerLayerUi.class, this, plugin, ServicePriority.Normal);
+        ticker = server.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
+    }
+
+    void approve(UUID user, InetSocketAddress address) {
+        if (approvals.size() < 512) approvals.put(new Key(user, address), System.nanoTime() + 30_000_000_000L);
+    }
+
+    @EventHandler public void join(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        Long expiration = approvals.remove(new Key(player.getUniqueId(), player.getAddress()));
+        if (expiration != null && expiration - System.nanoTime() > 0)
+            sessions.put(player.getUniqueId(), new Session());
+    }
+
+    @EventHandler public void quit(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        sessions.remove(id);
+        transfers.remove(id);
+    }
+
+    @Override public void onPluginMessageReceived(String channel, Player player, byte[] bytes) {
+        var session = sessions.get(player.getUniqueId());
+        if (session == null) return;
+        if (channel.equals(ContentWire.READY)) {
+            if (bytes.length != 0 || session.requested) return;
+            session.requested = true;
+            transfers.addLast(player.getUniqueId());
+            byte flags = (byte) ((pack.hideVanilla ? 1 : 0) | (pack.openOnJoin ? 2 : 0));
+            byte[] header = ByteBuffer.allocate(1 + ContentWire.HEADER + pack.digest.length)
+                .put((byte) 0).putInt(pack.bytes.length).put(flags).put(pack.digest).array();
+            player.sendPluginMessage(plugin, ContentWire.CONTENT, header);
+            return;
+        }
+        if (!channel.equals(ContentWire.ACTION) || bytes.length != 18 || session.token == null) return;
+        long now = System.nanoTime();
+        if (session.nextAction - now > 0) return;
+        session.nextAction = now + 250_000_000L;
+        var input = ByteBuffer.wrap(bytes);
+        if (!session.token.equals(ContentWire.readToken(input))) return;
+        int id = Short.toUnsignedInt(input.getShort());
+        if (session.allowed.contains(id)) {
+            try { session.action.accept(id); }
+            catch (RuntimeException badAction) { note("A UI callback failed."); }
+        }
+    }
+
+    private void tick() {
+        long now = System.nanoTime();
+        if (!approvals.isEmpty()) approvals.values().removeIf(expires -> expires - now <= 0);
+        // Up to four 8 KiB chunks across all players in this tick; rotate between connections.
+        int chunks = Math.min(4, transfers.size());
+        while (chunks-- > 0) {
+            UUID id = transfers.removeFirst();
+            var session = sessions.get(id);
+            Player player = plugin.getServer().getPlayer(id);
+            if (session == null || player == null) continue;
+            int size = Math.min(ContentWire.CHUNK, pack.bytes.length - session.offset);
+            byte[] frame = ByteBuffer.allocate(1 + Integer.BYTES + size).put((byte) 1)
+                .putInt(session.offset).put(pack.bytes, session.offset, size).array();
+            session.offset += size;
+            session.sent = session.offset == pack.bytes.length;
+            if (!session.sent) transfers.addLast(id);
+            player.sendPluginMessage(plugin, ContentWire.CONTENT, frame);
+            if (session.sent && pack.openOnJoin) demo(player);
+        }
+    }
+
+    @Override public boolean isReady(UUID player) {
+        var session = sessions.get(player);
+        return session != null && session.sent;
+    }
+
+    boolean demo(Player player) {
+        return open(player.getUniqueId(), pack.ui, id -> player.sendMessage("ServerLayer UI button " + id));
+    }
+
+    @Override public boolean open(UUID id, Ui ui, IntConsumer action) {
+        java.util.Objects.requireNonNull(action);
+        if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the UI API on the main thread");
+        var session = sessions.get(id);
+        Player player = plugin.getServer().getPlayer(id);
+        long now = System.nanoTime();
+        if (session == null || !session.sent || player == null || session.nextOpen - now > 0) return false;
+        byte[] data = ui == pack.ui ? new byte[0] : ContentWire.encode(ui);
+        if (data.length > 24_000) throw new IllegalArgumentException("Interactive canvas exceeds 24 KB");
+        session.nextOpen = now + 500_000_000L;
+        session.token = UUID.randomUUID();
+        var ids = new java.util.HashSet<Integer>();
+        for (var layer : ui.layers()) if (layer instanceof Ui.Button button) ids.add(button.id());
+        session.allowed = java.util.Set.copyOf(ids);
+        session.action = action;
+        var frame = ByteBuffer.allocate(16 + data.length);
+        ContentWire.putToken(frame, session.token);
+        player.sendPluginMessage(plugin, ContentWire.UI, frame.put(data).array());
+        return true;
+    }
+
+    private Pack prepare(org.bukkit.configuration.file.FileConfiguration config) throws Exception {
+        var directory = Files.createDirectories(plugin.getDataFolder().toPath().resolve("packs"));
+        Ui ui = UiArchive.read(directory, config.getString("ui.jar", ""));
+        byte[] bytes = ContentWire.encode(ui);
+        return new Pack(ui, bytes, MessageDigest.getInstance("SHA-256").digest(bytes),
+            config.getBoolean("ui.hide-vanilla-disconnect", false), config.getBoolean("ui.open-on-join", false));
+    }
+
+    private void note(String message) {
+        if (history.size() >= 24) history.removeFirst();
+        history.addLast(java.time.LocalTime.now().withNano(0) + " " + message);
+        plugin.getLogger().info(message);
+    }
+
+    void log(org.bukkit.command.CommandSender sender) { history.forEach(sender::sendMessage); }
+
+    void reload(org.bukkit.command.CommandSender sender) {
+        if (reloading) { sender.sendMessage("ServerLayer reload already running."); return; }
+        long now = System.nanoTime();
+        if (reloadAllowedAt - now > 0) { sender.sendMessage("Wait two seconds before reloading again."); return; }
+        reloadAllowedAt = now + 2_000_000_000L;
+        reloading = true;
+        note("Reading ServerLayer UI package...");
+        var scheduler = plugin.getServer().getScheduler();
+        scheduler.runTaskAsynchronously(plugin, () -> {
+            Pack candidate;
+            try {
+                var config = new org.bukkit.configuration.file.YamlConfiguration();
+                config.load(plugin.getDataFolder().toPath().resolve("config.yml").toFile());
+                candidate = prepare(config);
+            } catch (Exception problem) {
+                scheduler.runTask(plugin, () -> {
+                    reloading = false;
+                    note("Reload rejected: " + problem.getMessage());
+                    sender.sendMessage("ServerLayer reload rejected. Previous content is still active.");
+                });
+                return;
+            }
+            scheduler.runTask(plugin, () -> {
+                reloading = false;
+                if (java.util.Arrays.equals(pack.digest, candidate.digest) &&
+                    pack.hideVanilla == candidate.hideVanilla && pack.openOnJoin == candidate.openOnJoin) {
+                    note("Reload finished. UI content is unchanged.");
+                    sender.sendMessage("ServerLayer checked the package. No new content.");
+                    return;
+                }
+                pack = candidate;
+                transfers.clear();
+                sessions.forEach((id, session) -> {
+                    boolean hadRequested = session.requested;
+                    session.offset = 0;
+                    session.sent = false;
+                    session.requested = false;
+                    session.token = null;
+                    session.action = null;
+                    session.allowed = java.util.Set.of();
+                    Player player = plugin.getServer().getPlayer(id);
+                    if (hadRequested && player != null)
+                        player.sendPluginMessage(plugin, ContentWire.REFRESH, new byte[0]);
+                });
+                note("Reloaded UI package (" + pack.bytes.length + " bytes).");
+                sender.sendMessage("ServerLayer loaded the updated UI.");
+            });
+        });
+    }
+
+    void close() {
+        ticker.cancel();
+        approvals.clear();
+        sessions.clear();
+        transfers.clear();
+    }
+}

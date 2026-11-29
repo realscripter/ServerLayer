@@ -5,3 +5,4 @@ tasks.register('protocolTest', JavaExec) {
 }
 check.dependsOn protocolTest
 test { failOnNoDiscoveredTests = false }
+dependencies { implementation project(":developer-api") }

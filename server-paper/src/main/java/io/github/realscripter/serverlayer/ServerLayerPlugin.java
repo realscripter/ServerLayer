@@ -17,6 +17,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ServerLayerPlugin extends JavaPlugin implements Listener {
     private static final int MAX_PENDING = 32;
     private final Semaphore permits = new Semaphore(MAX_PENDING);
+    private volatile PlayContent content;
     private boolean required;
     private int timeout;
     private volatile boolean accepting;
@@ -33,6 +34,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
             && !getServer().getPluginManager().isPluginEnabled("ViaVersion")
             && !getServer().getPluginManager().isPluginEnabled("ProtocolSupport");
         getServer().getPluginManager().registerEvents(this, this);
+        content = new PlayContent(this);
         accepting = true;
         getLogger().info("ServerLayer " + Protocol.VERSION + " ready. Direct 26.2 configuration: " + directOnly);
     }
@@ -54,6 +56,8 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
             byte[] reply = connection.retrieveCookie(key).completeOnTimeout(null, timeout, TimeUnit.SECONDS).join();
             if (reply == null) handshake.abort();
             else handshake.accept(reply, System.nanoTime());
+            if (accepting && handshake.result().join())
+                content.approve(connection.getProfile().getId(), connection.getClientAddress());
             if (required && connection.isConnected() &&
                 (!accepting || !handshake.result().join())) {
                 connection.disconnect(compatibilityMessage(reply == null));
@@ -80,9 +84,23 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
 
     @Override public void onDisable() {
         accepting = false;
+        if (content != null) content.close();
+    }
+
+    @Override public java.util.List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length != 1 || !sender.hasPermission("serverlayer.admin")) return java.util.List.of();
+        String prefix = args[0].toLowerCase(java.util.Locale.ROOT);
+        return java.util.List.of("status", "version", "ui", "reload", "log").stream()
+            .filter(word -> word.startsWith(prefix)).toList();
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 1 && args[0].equals("reload")) { content.reload(sender); return true; }
+        if (args.length == 1 && args[0].equals("log")) { content.log(sender); return true; }
+        if (args.length == 1 && args[0].equals("ui") && sender instanceof org.bukkit.entity.Player player) {
+            if (!content.demo(player)) sender.sendMessage("ServerLayer content is not ready.");
+            return true;
+        }
         if (args.length > 1 || (args.length == 1 && !args[0].equals("status") && !args[0].equals("version"))) return false;
         sender.sendMessage("ServerLayer " + Protocol.VERSION + " · Minecraft " + Protocol.MINECRAFT
             + " · Required: " + required + " · Direct: " + directOnly + " · Pending: " + (MAX_PENDING - permits.availablePermits()));

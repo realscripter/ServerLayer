@@ -9,3 +9,9 @@
 
 - Regular-weight connection messages.
 - Switched the handshake to Minecraft configuration cookies. Vanilla declines immediately.
+
+## 0.2.0
+
+- Added a protected Disconnect button and post-world content progress.
+- Added the UI API, data-only JAR packages, PNG textures and UI reload logs.
+- Enabled Minecraft authentication on the local test server.

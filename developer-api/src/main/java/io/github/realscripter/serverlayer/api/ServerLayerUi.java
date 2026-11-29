@@ -1,0 +1,12 @@
+package io.github.realscripter.serverlayer.api;
+
+import java.util.UUID;
+import java.util.function.IntConsumer;
+
+/** Get this service from Bukkit's ServicesManager. Call it on the Paper main thread. */
+public interface ServerLayerUi {
+    boolean isReady(UUID player);
+
+    /** Opens or updates the player's canvas. The callback receives only IDs declared by this canvas. */
+    boolean open(UUID player, Ui ui, IntConsumer action);
+}

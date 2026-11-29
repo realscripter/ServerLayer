@@ -15,4 +15,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: serverlayer-26.2
-          path: '*/build/libs/serverlayer-*-26.2-*.jar'
+          path: |
+            */build/libs/serverlayer-*-26.2-*.jar
+            developer-api/build/libs/serverlayer-api-*.jar

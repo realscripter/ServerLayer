@@ -1,0 +1,60 @@
+package io.github.realscripter.serverlayer.api;
+
+import java.util.List;
+import java.util.Objects;
+
+/** A layered canvas. Coordinates are in thousandths of the content area (0 to 1000). */
+public record Ui(String title, List<Layer> layers) {
+    public Ui {
+        text(title);
+        layers = List.copyOf(layers);
+        if (layers.size() > 128) throw new IllegalArgumentException("At most 128 layers.");
+        var ids = new java.util.HashSet<Integer>();
+        int pixels = 0;
+        for (var layer : layers) {
+            if (layer instanceof Image image) pixels += image.pixelWidth() * image.pixelHeight();
+            if (layer instanceof Button button && !ids.add(button.id()))
+                throw new IllegalArgumentException("Duplicate button id: " + button.id());
+        }
+        if (pixels > 24000) throw new IllegalArgumentException("UI texture budget exceeded");
+    }
+
+    public sealed interface Layer permits Box, Label, Button, Image { }
+
+    public record Box(int x, int y, int width, int height, int topArgb, int bottomArgb) implements Layer {
+        public Box { bounds(x, y, width, height); }
+    }
+
+    public record Label(int x, int y, int argb, String text) implements Layer {
+        public Label { bounds(x, y, 0, 0); Ui.text(text); }
+    }
+
+    public record Button(int x, int y, int width, int height, int id, String text) implements Layer {
+        public Button {
+            bounds(x, y, width, height);
+            if (id < 0 || id > 65535 || width == 0 || height == 0) throw new IllegalArgumentException("Invalid button");
+            Ui.text(text);
+        }
+    }
+
+    public record Image(int x, int y, int width, int height, int pixelWidth, int pixelHeight, int[] argb) implements Layer {
+        public Image {
+            bounds(x, y, width, height);
+            if (pixelWidth < 1 || pixelWidth > 128 || pixelHeight < 1 || pixelHeight > 128 ||
+                argb.length != pixelWidth * pixelHeight) throw new IllegalArgumentException("Invalid texture dimensions");
+            argb = argb.clone();
+        }
+        @Override public int[] argb() { return argb.clone(); }
+    }
+
+    private static void bounds(int x, int y, int width, int height) {
+        if (x < 0 || y < 0 || x > 1000 || y > 1000 || width < 0 || height < 0 ||
+            width > 1000 - x || height > 1000 - y) throw new IllegalArgumentException("Layer is outside the canvas");
+    }
+
+    private static void text(String value) {
+        Objects.requireNonNull(value);
+        if (value.length() > 256 || value.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 167))
+            throw new IllegalArgumentException("Invalid UI text");
+    }
+}

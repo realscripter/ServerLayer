@@ -1,2 +1,8 @@
 required: true
 timeout-seconds: 10
+
+ui:
+  # Optional filename in plugins/ServerLayer/packs. Empty uses the built-in sample.
+  jar: ""
+  open-on-join: false
+  hide-vanilla-disconnect: false

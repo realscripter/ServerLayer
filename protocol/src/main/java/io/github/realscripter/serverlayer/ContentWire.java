@@ -1,0 +1,110 @@
+package io.github.realscripter.serverlayer;
+
+import io.github.realscripter.serverlayer.api.Ui;
+import java.io.*;
+import java.util.ArrayList;
+import java.util.UUID;
+
+public final class ContentWire {
+    public static final String READY = "serverlayer:ready";
+    public static final String CONTENT = "serverlayer:content";
+    public static final String UI = "serverlayer:ui";
+    public static final String REFRESH = "serverlayer:refresh";
+    public static final String ACTION = "serverlayer:action";
+    public static final int CHUNK = 8192;
+    public static final int MAX = 131072;
+    public static final int HEADER = Integer.BYTES + 1;
+    private ContentWire() {}
+
+    public static byte[] encode(Ui ui) {
+        try {
+            var bytes = new ByteArrayOutputStream();
+            var out = new DataOutputStream(bytes);
+            out.writeUTF(ui.title());
+            out.writeShort(ui.layers().size());
+            for (Ui.Layer layer : ui.layers()) {
+                switch (layer) {
+                    case Ui.Box box -> {
+                        out.writeByte(1);
+                        coords(out, box.x(), box.y(), box.width(), box.height());
+                        out.writeInt(box.topArgb());
+                        out.writeInt(box.bottomArgb());
+                    }
+                    case Ui.Label label -> {
+                        out.writeByte(2);
+                        out.writeShort(label.x());
+                        out.writeShort(label.y());
+                        out.writeInt(label.argb());
+                        out.writeUTF(label.text());
+                    }
+                    case Ui.Image image -> {
+                        out.writeByte(4);
+                        coords(out, image.x(), image.y(), image.width(), image.height());
+                        out.writeByte(image.pixelWidth());
+                        out.writeByte(image.pixelHeight());
+                        for (int pixel : image.argb()) out.writeInt(pixel);
+                    }
+                    case Ui.Button button -> {
+                        out.writeByte(3);
+                        coords(out, button.x(), button.y(), button.width(), button.height());
+                        out.writeShort(button.id());
+                        out.writeUTF(button.text());
+                    }
+                }
+            }
+            byte[] data = bytes.toByteArray();
+            if (data.length > MAX) throw new IllegalArgumentException("UI is too large");
+            return data;
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    private static void coords(DataOutputStream out, int x, int y, int width, int height) throws IOException {
+        out.writeShort(x);
+        out.writeShort(y);
+        out.writeShort(width);
+        out.writeShort(height);
+    }
+
+    public static Ui decode(byte[] data) throws IOException {
+        if (data.length > MAX) throw new IOException("UI is too large");
+        var in = new DataInputStream(new ByteArrayInputStream(data));
+        String title = in.readUTF();
+        int count = in.readUnsignedShort();
+        if (count > 128) throw new IOException("Too many UI layers");
+        var layers = new ArrayList<Ui.Layer>(count);
+        for (int i = 0; i < count; i++) {
+            int type = in.readUnsignedByte();
+            int x = in.readUnsignedShort();
+            int y = in.readUnsignedShort();
+            layers.add(switch (type) {
+                case 1 -> new Ui.Box(x, y, in.readUnsignedShort(), in.readUnsignedShort(), in.readInt(), in.readInt());
+                case 2 -> new Ui.Label(x, y, in.readInt(), in.readUTF());
+                case 3 -> new Ui.Button(x, y, in.readUnsignedShort(), in.readUnsignedShort(), in.readUnsignedShort(), in.readUTF());
+                case 4 -> image(in, x, y);
+                default -> throw new IOException("Unknown UI layer type");
+            });
+        }
+        if (in.read() != -1) throw new IOException("Trailing UI data");
+        return new Ui(title, layers);
+    }
+
+    private static Ui.Image image(DataInputStream in, int x, int y) throws IOException {
+        int width = in.readUnsignedShort(), height = in.readUnsignedShort();
+        int px = in.readUnsignedByte(), py = in.readUnsignedByte();
+        if (px < 1 || px > 128 || py < 1 || py > 128 || px * py * 4 > in.available())
+            throw new IOException("Invalid texture");
+        int[] data = new int[px * py];
+        for (int i = 0; i < data.length; i++) data[i] = in.readInt();
+        return new Ui.Image(x, y, width, height, px, py, data);
+    }
+
+    public static void putToken(java.nio.ByteBuffer data, UUID token) {
+        data.putLong(token.getMostSignificantBits()).putLong(token.getLeastSignificantBits());
+    }
+
+    public static UUID readToken(java.nio.ByteBuffer data) {
+        return new UUID(data.getLong(), data.getLong());
+    }
+}

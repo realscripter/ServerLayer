@@ -1,6 +1,6 @@
 # ServerLayer
 
-ServerLayer lets a Minecraft server add features through one client mod. The first version checks that the player has the right mod before letting them in. Players can press **F8** to leave a ServerLayer connection.
+ServerLayer lets a Minecraft server add features through one client mod. It checks the mod version before joining and lets Paper plugins show custom screens with text, buttons and textures. ServerLayer adds its own Disconnect button to the pause menu.
 
 | Minecraft | Client | Server | Java |
 | --- | --- | --- | --- |
@@ -17,4 +17,4 @@ ServerLayer lets a Minecraft server add features through one client mod. The fir
 
 Run `./gradlew build` with Java 25. On Windows, use `gradlew.bat build`. The two JARs are in `client-fabric/build/libs` and `server-paper/build/libs`.
 
-See [the test server instructions](integration-tests/README.md) and [the development plan](documentation/roadmap.md). This is an early release. Packs, menus, scripts, custom blocks and assets are planned.
+See [the test server instructions](integration-tests/README.md) and [the development plan](documentation/roadmap.md). This is an early release. See the [UI package and API guide](documentation/ui.md). Scripts, custom blocks and additional UI components are planned.
