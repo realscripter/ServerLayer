@@ -21,7 +21,8 @@ public final class ProtocolTest {
             throw new AssertionError("Incorrect confirmation offer binding");
         var menu = new io.github.realscripter.serverlayer.api.Ui("Quest", java.util.List.of(
             new io.github.realscripter.serverlayer.api.Ui.Progress(10, 20, 700, 40, 625, 0xFF222222, 0xFF44EE99),
-            new io.github.realscripter.serverlayer.api.Ui.Countdown(10, 60, 0xFFFFFFFF, 90)));
+            new io.github.realscripter.serverlayer.api.Ui.Countdown(10, 60, 0xFFFFFFFF, 90),
+            new io.github.realscripter.serverlayer.api.Ui.ItemPreview(100, 160, 100, 100, "minecraft:diamond")));
         if (!ContentWire.decode(ContentWire.encode(menu)).equals(menu))
             throw new AssertionError("Progress and countdown round trip failed");
         try {

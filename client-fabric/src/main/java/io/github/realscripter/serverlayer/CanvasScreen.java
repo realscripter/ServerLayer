@@ -72,7 +72,9 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
             countdownLabels.clear();
             previousElapsed = elapsed;
         }
-        graphics.enableScissor(0, 0, width, Math.max(0, height - ProtectedControls.FOOTER));
+        int contentHeight = Math.max(0, height - ProtectedControls.FOOTER);
+        Component itemName = null;
+        graphics.enableScissor(0, 0, width, contentHeight);
         for (var layer : model.layers()) {
             switch (layer) {
                 case Ui.Box box -> graphics.fillGradient(x(box.x()), y(box.y()), x(box.x() + box.width()),
@@ -115,13 +117,25 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                     if (size < 1) continue;
                     var matrix = graphics.pose();
                     matrix.pushMatrix();
-                    matrix.translate(left + (w - size) / 2, top + (h - size) / 2);
+                    int iconX = left + (w - size) / 2, iconY = top + (h - size) / 2;
+                    if (mx >= iconX && mx < iconX + size && my >= iconY && my < iconY + size && my < contentHeight)
+                        itemName = stack.getHoverName();
+                    matrix.translate(iconX, iconY);
                     matrix.scale(size / 16f, size / 16f);
                     graphics.fakeItem(stack, 0, 0);
                     matrix.popMatrix();
                 }
                 case Ui.Button button -> { }
             }
+        }
+        if (itemName != null && contentHeight >= 16 && width > 12) {
+            String name = font.plainSubstrByWidth(itemName.getString(), width - 12);
+            int textWidth = font.width(name);
+            int left = Math.clamp(mx + 8, 4, width - textWidth - 4);
+            int top = Math.clamp(my - 17, 3, contentHeight - 13);
+            graphics.nextStratum();
+            graphics.fill(left - 3, top - 2, left + textWidth + 3, top + 11, 0xF0181023);
+            graphics.text(font, name, left, top, 0xFFFFFFFF);
         }
         graphics.disableScissor();
         super.extractRenderState(graphics, mx, my, tick);
