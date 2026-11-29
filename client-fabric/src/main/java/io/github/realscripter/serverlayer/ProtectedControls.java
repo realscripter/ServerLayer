@@ -99,7 +99,8 @@ final class ProtectedControls {
         @Override protected void init() {
             int buttonWidth = Math.min(200, width - 16);
             int x = (width - buttonWidth) / 2;
-            int y = Math.max(24, (height - FOOTER - 120) / 2);
+            int gap = height < 205 ? 21 : 24;
+            int y = Math.max(4, (height - FOOTER - gap * 6) / 2);
             addRenderableWidget(Button.builder(menuLabel(), button -> {
                 content.toggleMenus();
                 button.setMessage(menuLabel());
@@ -107,19 +108,27 @@ final class ProtectedControls {
             addRenderableWidget(Button.builder(motionLabel(), button -> {
                 content.toggleReducedMotion();
                 button.setMessage(motionLabel());
-            }).bounds(x, y + 24, buttonWidth, 20).build());
+            }).bounds(x, y + gap, buttonWidth, 20).build());
             addRenderableWidget(Button.builder(musicLabel(content), button -> {
                 content.toggleMusicMute();
                 button.setMessage(musicLabel(content));
-            }).bounds(x, y + 48, buttonWidth, 20).build());
+            }).bounds(x, y + gap * 2, buttonWidth, 20).build());
+            addRenderableWidget(Button.builder(particleLabel(), button -> {
+                content.toggleParticles();
+                button.setMessage(particleLabel());
+            }).bounds(x, y + gap * 3, buttonWidth, 20).build());
             addRenderableWidget(Button.builder(Component.literal("Server content"), button ->
-                minecraft.gui.setScreen(new ContentOverview(this, content))).bounds(x, y + 72, buttonWidth, 20).build());
+                minecraft.gui.setScreen(new ContentOverview(this, content))).bounds(x, y + gap * 4, buttonWidth, 20).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> onClose())
-                .bounds(x, y + 96, buttonWidth, 20).build());
+                .bounds(x, y + gap * 5, buttonWidth, 20).build());
         }
 
         private Component menuLabel() {
             return Component.literal(content.menusDisabled() ? "Allow server menus" : "Block server menus");
+        }
+
+        private Component particleLabel() {
+            return Component.literal(content.particlesDisabled() ? "Allow ServerLayer particles" : "Block ServerLayer particles");
         }
 
         private Component motionLabel() {

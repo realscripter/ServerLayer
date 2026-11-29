@@ -326,13 +326,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         long now = System.nanoTime();
         if (session.nextBurst - now > 0) return false;
         session.nextBurst = now + 500_000_000L;
-        var particle = switch (effect) {
-            case SPARKS -> org.bukkit.Particle.ELECTRIC_SPARK;
-            case SMOKE -> org.bukkit.Particle.SMOKE;
-            case HEARTS -> org.bukkit.Particle.HEART;
-            case PORTAL -> org.bukkit.Particle.PORTAL;
-        };
-        player.spawnParticle(particle, player.getLocation().add(0, 1, 0), count, 0.45, 0.55, 0.45, 0.06);
+        send(player, "serverlayer:particles", new byte[]{(byte) effect.ordinal(), (byte) count});
         return true;
     }
 

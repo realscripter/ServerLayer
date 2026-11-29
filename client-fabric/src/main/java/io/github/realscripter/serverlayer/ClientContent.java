@@ -47,6 +47,40 @@ final class ClientContent {
     private long nextShortSound;
     private boolean menusDisabled;
     private boolean reducedMotion;
+    private boolean particlesDisabled;
+    private long nextParticles;
+
+    boolean particlesDisabled() { return particlesDisabled; }
+
+    void toggleParticles() {
+        particlesDisabled = !particlesDisabled;
+        savePreferences();
+    }
+
+    private void receiveParticles(Minecraft minecraft, byte[] bytes) {
+        if (particlesDisabled || !allows(ContentWire.PARTICLES) || bytes.length != 2 ||
+            minecraft.level == null || minecraft.player == null) return;
+        long now = System.nanoTime();
+        if (nextParticles - now > 0) return;
+        var particle = switch (Byte.toUnsignedInt(bytes[0])) {
+            case 0 -> net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK;
+            case 1 -> net.minecraft.core.particles.ParticleTypes.SMOKE;
+            case 2 -> net.minecraft.core.particles.ParticleTypes.HEART;
+            case 3 -> net.minecraft.core.particles.ParticleTypes.PORTAL;
+            default -> null;
+        };
+        int count = Byte.toUnsignedInt(bytes[1]);
+        if (particle == null || count < 1 || count > 32) return;
+        nextParticles = now + 500_000_000L;
+        var random = minecraft.player.getRandom();
+        var origin = minecraft.player.position();
+        for (int i = 0; i < count; i++) {
+            minecraft.level.addParticle(particle,
+                origin.x + (random.nextDouble() - 0.5) * 0.9,
+                origin.y + 1 + (random.nextDouble() - 0.5) * 1.1,
+                origin.z + (random.nextDouble() - 0.5) * 0.9, 0, 0.06, 0);
+        }
+    }
 
     boolean menusDisabled() { return menusDisabled; }
     boolean reducedMotion() { return reducedMotion; }
@@ -82,7 +116,7 @@ final class ClientContent {
     }
 
     private void savePreferences() {
-        new ClientPreferences(menusDisabled, reducedMotion, musicMuted).save();
+        new ClientPreferences(menusDisabled, reducedMotion, musicMuted, particlesDisabled).save();
     }
 
     private void stopAudio() {
@@ -244,6 +278,7 @@ final class ClientContent {
         menusDisabled = preferences.menusDisabled();
         reducedMotion = preferences.reducedMotion();
         musicMuted = preferences.musicMuted();
+        particlesDisabled = preferences.particlesDisabled();
         ProtectedControls.install(this);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, "plugin_status"), (graphics, tick) -> {
@@ -308,6 +343,10 @@ final class ClientContent {
             }
             if (minecraft.gui.screen() instanceof CanvasScreen canvas && canvas.matches(handle))
                 minecraft.gui.setScreen(null);
+            return;
+        }
+        if (path.equals("content/particles")) {
+            receiveParticles(minecraft, bytes);
             return;
         }
         boolean positional = path.equals("content/spatial-sound");
@@ -384,7 +423,7 @@ final class ClientContent {
 
     private void resetTransfer() {
         stopAudio();
-        nextMusic = nextShortSound = 0;
+        nextMusic = nextShortSound = nextParticles = 0;
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
         offer = null;
@@ -505,7 +544,8 @@ final class ClientContent {
         if (allows(ContentWire.CAMERA)) lines.add(reducedMotion ? "Camera effects (blocked locally)" : "Camera effects");
         if (allows(ContentWire.MUSIC)) lines.add(musicMuted ? "Server music (muted locally)" : "Background music");
         if (allows(ContentWire.FEEDBACK)) lines.add("Notices and notification sounds");
-        if (allows(ContentWire.PARTICLES)) lines.add("Particles around your character");
+        if (allows(ContentWire.PARTICLES))
+            lines.add(particlesDisabled ? "ServerLayer particles (blocked locally)" : "Particles around your character");
         if (allows(ContentWire.POSITIONAL_SOUND)) lines.add("Short sounds in the world");
         if (hideVanilla) lines.add("ServerLayer disconnect button");
         return lines;

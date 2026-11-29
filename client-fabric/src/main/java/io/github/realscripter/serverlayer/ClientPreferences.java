@@ -11,9 +11,9 @@ import java.util.Properties;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.LoggerFactory;
 
-record ClientPreferences(boolean menusDisabled, boolean reducedMotion, boolean musicMuted) {
+record ClientPreferences(boolean menusDisabled, boolean reducedMotion, boolean musicMuted, boolean particlesDisabled) {
     private static final int MAX_BYTES = 1024;
-    private static final ClientPreferences DEFAULTS = new ClientPreferences(false, false, false);
+    private static final ClientPreferences DEFAULTS = new ClientPreferences(false, false, false, false);
 
     static ClientPreferences load() {
         Path file = file();
@@ -26,7 +26,8 @@ record ClientPreferences(boolean menusDisabled, boolean reducedMotion, boolean m
             return new ClientPreferences(
                 Boolean.parseBoolean(properties.getProperty("menus-disabled")),
                 Boolean.parseBoolean(properties.getProperty("reduced-motion")),
-                Boolean.parseBoolean(properties.getProperty("music-muted")));
+                Boolean.parseBoolean(properties.getProperty("music-muted")),
+                Boolean.parseBoolean(properties.getProperty("particles-disabled")));
         } catch (IOException | IllegalArgumentException failure) {
             LoggerFactory.getLogger("ServerLayer").warn("Could not read local preferences.", failure);
             return DEFAULTS;
@@ -40,7 +41,8 @@ record ClientPreferences(boolean menusDisabled, boolean reducedMotion, boolean m
             Path folder = Files.createDirectories(file.getParent());
             temporary = Files.createTempFile(folder, "serverlayer-client-", ".tmp");
             Files.writeString(temporary, "menus-disabled=" + menusDisabled + "\n"
-                + "reduced-motion=" + reducedMotion + "\n" + "music-muted=" + musicMuted + "\n",
+                + "reduced-motion=" + reducedMotion + "\n" + "music-muted=" + musicMuted + "\n"
+                + "particles-disabled=" + particlesDisabled + "\n",
                 StandardCharsets.UTF_8);
             try {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
