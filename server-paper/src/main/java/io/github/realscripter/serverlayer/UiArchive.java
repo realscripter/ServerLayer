@@ -73,27 +73,44 @@ final class UiArchive {
     }
 
     private static Ui.Image image(ZipFile archive, String[] row, int pixelBudget) throws IOException {
-        if (!row[5].matches("[A-Za-z0-9_-]{1,64}\\.png")) throw new IOException("Invalid PNG filename");
-        var entry = archive.getEntry("serverlayer/textures/" + row[5]);
-        if (entry == null || entry.isDirectory()) throw new IOException("Missing PNG " + row[5]);
-        byte[] png;
-        try (var stream = archive.getInputStream(entry)) { png = stream.readNBytes(262145); }
-        if (png.length < 33 || png.length > 262144) throw new IOException("Invalid PNG size");
-        var header = java.nio.ByteBuffer.wrap(png);
-        if (header.getLong() != 0x89504e470d0a1a0aL || header.getInt() != 13 || header.getInt() != 0x49484452)
-            throw new IOException("Only PNG textures are supported");
-        int width = header.getInt(), height = header.getInt();
-        if (width < 1 || height < 1 || width > 128 || height > 128 || width * height > pixelBudget)
-            throw new IOException("PNG dimensions or total pixel budget exceeded");
-        var reader = javax.imageio.ImageIO.getImageReadersByFormatName("png").next();
-        try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(new ByteArrayInputStream(png))) {
+        String filename = row[5];
+        if (!filename.matches("[A-Za-z0-9_-]{1,64}\\.(png|jpg|jpeg)")) throw new IOException("Invalid texture filename");
+        var entry = archive.getEntry("serverlayer/textures/" + filename);
+        if (entry == null || entry.isDirectory()) throw new IOException("Missing texture " + filename);
+        byte[] encoded;
+        try (var stream = archive.getInputStream(entry)) { encoded = stream.readNBytes(262145); }
+        if (encoded.length < 4 || encoded.length > 262144) throw new IOException("Invalid texture file size");
+
+        boolean png = filename.endsWith(".png");
+        var header = java.nio.ByteBuffer.wrap(encoded);
+        if (png) {
+            if (encoded.length < 33 || header.getLong() != 0x89504e470d0a1a0aL ||
+                header.getInt() != 13 || header.getInt() != 0x49484452)
+                throw new IOException("Texture is not a PNG");
+            checkTextureSize(header.getInt(), header.getInt(), pixelBudget);
+        } else if (Short.toUnsignedInt(header.getShort()) != 0xFFD8 ||
+                   Byte.toUnsignedInt(header.get()) != 0xFF) {
+            throw new IOException("Texture is not a JPEG");
+        }
+
+        var readers = javax.imageio.ImageIO.getImageReadersByFormatName(png ? "PNG" : "JPEG");
+        if (!readers.hasNext()) throw new IOException("Texture decoder unavailable");
+        var reader = readers.next();
+        try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(new ByteArrayInputStream(encoded))) {
             reader.setInput(input, true, true);
+            int width = reader.getWidth(0), height = reader.getHeight(0);
+            checkTextureSize(width, height, pixelBudget);
             var pixels = reader.read(0);
             return new Ui.Image(num(row,1), num(row,2), num(row,3), num(row,4), width, height,
                 pixels.getRGB(0, 0, width, height, null, 0, width));
         } finally {
             reader.dispose();
         }
+    }
+
+    private static void checkTextureSize(int width, int height, int pixelBudget) throws IOException {
+        if (width < 1 || height < 1 || width > 128 || height > 128 || width * height > pixelBudget)
+            throw new IOException("Texture dimensions or total pixel budget exceeded");
     }
 
     private static void check(String[] row, int expected) {

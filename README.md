@@ -38,7 +38,7 @@ can skip the download and keep playing. Changed content or permissions require
 new consent after `/serverlayer reload`.
 
 The configured server-side JAR container can be up to 400 MB (400,000,000 bytes).
-Only supported UI data and referenced PNGs are read. The client receives the
+Only supported UI data and referenced PNG and JPEG textures are read. The client receives the
 validated UI data, capped at 128 KiB per screen package, rather than the source
 JAR. Java code inside a content package is never loaded.
 
