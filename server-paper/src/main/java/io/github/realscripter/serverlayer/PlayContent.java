@@ -17,10 +17,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.ServicePriority;
-import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.scheduler.BukkitTask;
 
-final class PlayContent implements Listener, PluginMessageListener, ServerLayerUi {
+final class PlayContent implements Listener, ServerLayerUi {
     private record Key(UUID player, InetSocketAddress address) {}
     private static final class Session {
         boolean requested;
@@ -55,12 +54,6 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
         }
         note("Ready. UI size: " + pack.bytes.length + " bytes.");
         var server = plugin.getServer();
-        var messenger = server.getMessenger();
-        messenger.registerOutgoingPluginChannel(plugin, ContentWire.CONTENT);
-        messenger.registerOutgoingPluginChannel(plugin, ContentWire.UI);
-        messenger.registerOutgoingPluginChannel(plugin, ContentWire.REFRESH);
-        messenger.registerIncomingPluginChannel(plugin, ContentWire.READY, this);
-        messenger.registerIncomingPluginChannel(plugin, ContentWire.ACTION, this);
         server.getPluginManager().registerEvents(this, plugin);
         server.getServicesManager().register(ServerLayerUi.class, this, plugin, ServicePriority.Normal);
         ticker = server.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
@@ -84,21 +77,50 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
         transfers.remove(id);
     }
 
-    @Override public void onPluginMessageReceived(String channel, Player player, byte[] bytes) {
+    @EventHandler public void click(io.papermc.paper.event.player.PlayerCustomClickEvent event) {
+        if (!(event.getCommonConnection() instanceof io.papermc.paper.connection.PlayerGameConnection game)
+            || !event.getIdentifier().namespace().equals(Protocol.NAMESPACE)) return;
+        String value = event.getIdentifier().value();
+        if (value.equals("ready")) {
+            receive(ContentWire.READY, game.getPlayer(), new byte[]{1});
+        } else if (value.startsWith("action/") && value.length() <= 50) {
+            String[] parts = value.split("/", -1);
+            if (parts.length != 3 || parts[1].length() != 36 || !parts[2].matches("[0-9]{1,5}")) return;
+            try {
+                int id = Integer.parseInt(parts[2]);
+                if (id > 65535) return;
+                var data = ByteBuffer.allocate(18);
+                ContentWire.putToken(data, UUID.fromString(parts[1]));
+                receive(ContentWire.ACTION, game.getPlayer(), data.putShort((short) id).array());
+            } catch (IllegalArgumentException ignored) { }
+        }
+    }
+
+    private void send(Player player, String channel, byte[] bytes) {
+        String path = "content/" + channel.substring(channel.indexOf(':') + 1);
+        if (channel.equals(ContentWire.UI)) {
+            for (int offset = 0; offset < bytes.length; offset += ContentWire.CHUNK) {
+                byte[] slice = java.util.Arrays.copyOfRange(bytes, offset, Math.min(offset + ContentWire.CHUNK, bytes.length));
+                player.getConnection().storeCookie(new org.bukkit.NamespacedKey(Protocol.NAMESPACE,
+                    path + "/" + offset + "/" + bytes.length), slice);
+            }
+        } else {
+            player.getConnection().storeCookie(new org.bukkit.NamespacedKey(Protocol.NAMESPACE, path), bytes);
+        }
+    }
+
+    private void receive(String channel, Player player, byte[] bytes) {
         var session = sessions.get(player.getUniqueId());
         if (session == null) return;
         if (channel.equals(ContentWire.READY)) {
             if (session.requested || !(bytes.length == 0 || (bytes.length == 1 && bytes[0] == 1))) return;
-            if (!player.getListeningPluginChannels().contains(ContentWire.CONTENT)) {
-                return;
-            }
             session.requested = true;
             remember("Content requested by " + player.getName());
             transfers.addLast(player.getUniqueId());
             byte flags = (byte) ((pack.hideVanilla ? 1 : 0) | (pack.openOnJoin ? 2 : 0));
             byte[] header = ByteBuffer.allocate(1 + ContentWire.HEADER + pack.digest.length)
                 .put((byte) 0).putInt(pack.bytes.length).put(flags).put(pack.digest).array();
-            player.sendPluginMessage(plugin, ContentWire.CONTENT, header);
+            send(player, ContentWire.CONTENT, header);
             return;
         }
         if (!channel.equals(ContentWire.ACTION) || bytes.length != 18 || session.token == null) return;
@@ -130,7 +152,7 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
             session.offset += size;
             session.sent = session.offset == pack.bytes.length;
             if (!session.sent) transfers.addLast(id);
-            player.sendPluginMessage(plugin, ContentWire.CONTENT, frame);
+            send(player, ContentWire.CONTENT, frame);
             if (session.sent) {
                 remember("Sent " + pack.bytes.length + " bytes to " + player.getName());
                 if (pack.openOnJoin) demo(player);
@@ -164,7 +186,7 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
         session.action = action;
         var frame = ByteBuffer.allocate(16 + data.length);
         ContentWire.putToken(frame, session.token);
-        player.sendPluginMessage(plugin, ContentWire.UI, frame.put(data).array());
+        send(player, ContentWire.UI, frame.put(data).array());
         return true;
     }
 
@@ -230,7 +252,7 @@ final class PlayContent implements Listener, PluginMessageListener, ServerLayerU
                     session.allowed = java.util.Set.of();
                     Player player = plugin.getServer().getPlayer(id);
                     if (hadRequested && player != null)
-                        player.sendPluginMessage(plugin, ContentWire.REFRESH, new byte[0]);
+                        send(player, ContentWire.REFRESH, new byte[0]);
                 });
                 note("Reloaded UI package (" + pack.bytes.length + " bytes).");
                 sender.sendMessage("ServerLayer loaded the updated UI.");

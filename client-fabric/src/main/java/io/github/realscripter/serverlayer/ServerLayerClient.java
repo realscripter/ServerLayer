@@ -12,6 +12,8 @@ import net.minecraft.resources.Identifier;
 public final class ServerLayerClient implements ClientModInitializer {
     private static final AtomicReference<Connection> ACTIVE = new AtomicReference<>();
 
+    private static ClientContent content;
+
     @Override public void onInitializeClient() {
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
             ACTIVE.compareAndSet(listener.getConnection(), null));
@@ -19,7 +21,16 @@ public final class ServerLayerClient implements ClientModInitializer {
             Connection current = ACTIVE.get();
             if (current != null && !current.isConnected()) ACTIVE.compareAndSet(current, null);
         });
-        new ClientContent(ACTIVE::get);
+        content = new ClientContent(ACTIVE::get);
+    }
+
+    public static boolean receive(Identifier key, byte[] bytes, Connection connection) {
+        if (!key.getNamespace().equals(Protocol.NAMESPACE) || !key.getPath().startsWith("content/")) return false;
+        if (content != null && ACTIVE.get() == connection && bytes.length <= ContentWire.CHUNK + 5) {
+            var minecraft = net.minecraft.client.Minecraft.getInstance();
+            minecraft.execute(() -> content.receive(minecraft, connection, key.getPath(), bytes));
+        }
+        return true;
     }
 
     public static boolean answer(Identifier key, Connection connection) {

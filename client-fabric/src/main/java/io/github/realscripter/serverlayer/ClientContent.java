@@ -7,18 +7,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 import java.util.UUID;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.Connection;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 final class ClientContent {
@@ -34,26 +28,11 @@ final class ClientContent {
     private Ui pendingUi;
     private UUID pendingToken;
     private long lastAutomaticOpen, resumeUiAt, lastRefresh;
-    private static final Channel READY = new Channel(ContentWire.READY, 1);
-    private static final Channel CONTENT = new Channel(ContentWire.CONTENT, ContentWire.CHUNK + 5);
-    private static final Channel UI = new Channel(ContentWire.UI, 24_016);
-    private static final Channel REFRESH = new Channel(ContentWire.REFRESH, 0);
-    private static final Channel ACTION = new Channel(ContentWire.ACTION, 18);
+    private byte[] uiFrame;
+    private int uiOffset;
 
     ClientContent(java.util.function.Supplier<Connection> active) {
         this.active = active;
-        register(CONTENT, (minecraft, bytes) -> accept(minecraft, bytes));
-        register(UI, (minecraft, bytes) -> acceptUi(bytes));
-        register(REFRESH, (minecraft, bytes) -> {
-            long now = System.nanoTime();
-            if (bytes.length != 0 || !requested || (lastRefresh != 0 && now - lastRefresh < 1_000_000_000L)) return;
-            lastRefresh = now;
-            resetTransfer();
-            reloading = true;
-            if (minecraft.gui.screen() instanceof CanvasScreen) minecraft.gui.setScreen(null);
-        });
-        registerOutbound(READY);
-        registerOutbound(ACTION);
         ProtectedControls.install(this);
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) -> {
             if (!(screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen)) return;
@@ -65,16 +44,38 @@ final class ClientContent {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
-    private void register(Channel channel, java.util.function.BiConsumer<Minecraft, byte[]> handler) {
-        PayloadTypeRegistry.clientboundPlay().register(channel.type, channel.codec());
-        ClientPlayNetworking.registerGlobalReceiver(channel.type, (payload, context) -> {
-            Minecraft minecraft = context.client();
-            if (connected(minecraft) && session == active.get()) handler.accept(minecraft, payload.bytes());
-        });
-    }
-
-    private void registerOutbound(Channel channel) {
-        PayloadTypeRegistry.serverboundPlay().register(channel.type, channel.codec());
+    void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
+        if (session != connection || !connected(minecraft)) return;
+        if (path.equals("content/content")) {
+            accept(minecraft, bytes);
+        } else if (path.equals("content/refresh")) {
+            long now = System.nanoTime();
+            if (bytes.length != 0 || !requested || (lastRefresh != 0 && now - lastRefresh < 1_000_000_000L)) return;
+            lastRefresh = now;
+            resetTransfer();
+            reloading = true;
+            if (minecraft.gui.screen() instanceof CanvasScreen) minecraft.gui.setScreen(null);
+        } else if (path.startsWith("content/ui/") && path.length() <= 24) {
+            String[] parts = path.split("/", -1);
+            if (parts.length != 4) return;
+            try {
+                int offset = Integer.parseInt(parts[2]);
+                int total = Integer.parseInt(parts[3]);
+                if (total < 16 || total > 24_016 || offset < 0 || offset > total || bytes.length == 0 ||
+                    bytes.length > ContentWire.CHUNK || bytes.length > total - offset) return;
+                if (offset == 0) {
+                    uiFrame = new byte[total];
+                    uiOffset = 0;
+                }
+                if (uiFrame == null || uiFrame.length != total || uiOffset != offset) return;
+                System.arraycopy(bytes, 0, uiFrame, offset, bytes.length);
+                uiOffset += bytes.length;
+                if (uiOffset == total) {
+                    acceptUi(uiFrame);
+                    uiFrame = null;
+                }
+            } catch (NumberFormatException ignored) { }
+        }
     }
 
     boolean connected(Minecraft minecraft) {
@@ -87,7 +88,8 @@ final class ClientContent {
 
     private void resetTransfer() {
         requested = complete = false;
-        data = hash = null;
+        data = hash = uiFrame = null;
+        uiOffset = 0;
         packedUi = pendingUi = null;
         pendingToken = null;
         received = waitTicks = 0;
@@ -115,12 +117,7 @@ final class ClientContent {
         if (!requested && minecraft.player != null && minecraft.level != null &&
             (screen == null || (!reloading && screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen))) {
             requested = true;
-            // Paper only sends plugin messages to channels the client declared in the play phase.
-            var channels = java.util.List.of(Identifier.parse(ContentWire.CONTENT), Identifier.parse(ContentWire.UI),
-                Identifier.parse(ContentWire.REFRESH));
-            session.send(new ServerboundCustomPayloadPacket(new net.fabricmc.fabric.impl.networking.RegistrationPayload(
-                net.fabricmc.fabric.impl.networking.RegistrationPayload.REGISTER, channels)));
-            send(READY, new byte[] {1});
+            send("ready");
             if (reloading) {
                 loading = new LoadingScreen();
                 shownAt = System.nanoTime();
@@ -128,7 +125,7 @@ final class ClientContent {
             }
         }
         if (requested && !complete && data == null && waitTicks > 0 && waitTicks % 10 == 0)
-            send(READY, new byte[]{1});
+            send("ready");
         if (requested && !complete && ++waitTicks > 400) {
             complete = true;
             data = null;
@@ -194,15 +191,12 @@ final class ClientContent {
         } catch (IOException | IllegalArgumentException ignored) { }
     }
 
-    private void action(UUID token, int id) {
-        ByteBuffer body = ByteBuffer.allocate(18);
-        ContentWire.putToken(body, token);
-        send(ACTION, body.putShort((short) id).array());
-    }
+    private void action(UUID token, int id) { send("action/" + token + "/" + id); }
 
-    private void send(Channel channel, byte[] data) {
+    private void send(String path) {
         if (session != null && session.isConnected())
-            session.send(new ServerboundCustomPayloadPacket(new Frame(channel.type, data)));
+            session.send(new net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket(
+                Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, path), java.util.Optional.empty()));
     }
 
     private void drawProgress(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int width, int y) {
@@ -227,23 +221,4 @@ final class ClientContent {
         }
     }
 
-    private record Frame(Type<Frame> type, byte[] bytes) implements CustomPacketPayload { }
-
-    private static final class Channel {
-        private final CustomPacketPayload.Type<Frame> type;
-        private final int max;
-        Channel(String id, int max) {
-            type = new CustomPacketPayload.Type<>(Identifier.parse(id));
-            this.max = max;
-        }
-        StreamCodec<RegistryFriendlyByteBuf, Frame> codec() {
-            return StreamCodec.of((buffer, frame) -> buffer.writeBytes(frame.bytes()), buffer -> {
-                int size = buffer.readableBytes();
-                if (size > max) throw new IllegalArgumentException("ServerLayer packet is too large");
-                byte[] bytes = new byte[size];
-                buffer.readBytes(bytes);
-                return new Frame(type, bytes);
-            });
-        }
-    }
 }

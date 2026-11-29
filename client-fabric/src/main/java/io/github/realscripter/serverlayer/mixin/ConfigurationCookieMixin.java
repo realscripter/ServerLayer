@@ -17,6 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ConfigurationCookieMixin {
     @Shadow @Final protected Connection connection;
 
+    @Inject(method = "handleStoreCookie", at = @At("HEAD"), cancellable = true)
+    private void serverlayer$readContent(net.minecraft.network.protocol.common.ClientboundStoreCookiePacket packet, CallbackInfo callback) {
+        if (ServerLayerClient.receive(packet.key(), packet.payload(), connection)) callback.cancel();
+    }
+
     @Inject(method = "handleRequestCookie", at = @At("HEAD"), cancellable = true)
     private void serverlayer$answerChallenge(ClientboundCookieRequestPacket packet, CallbackInfo callback) {
         if ((Object) this instanceof ClientConfigurationPacketListenerImpl &&
