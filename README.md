@@ -46,3 +46,17 @@ Paper plugins can open menus, update the HUD, and use the optional
 `ServerLayerFeedback` service for titles, action bars, and preset sounds.
 Set `features.feedback: true` to offer that permission. Camera effects and the
 HUD also have their own switches under `features`.
+
+## Music and particles
+
+Set `features.music: true` or `features.particles: true` in the Paper config and
+reload ServerLayer. Once a player accepts the revised offer, OPs can try
+`/customeffect music`, `/customeffect stopmusic`, and `/customeffect particles`.
+Paper plugins can use the `ServerLayerMedia` service to start or stop one music
+track at a time and send short sparks, smoke, heart, or portal bursts.
+
+Music respects Minecraft's Music volume. The Pause menu has a separate
+ServerLayer mute button. Music stops on package reload, disconnect, or timeout.
+For custom music, register a sound such as `serverlayer:music/boss` in an active
+Minecraft resource pack. This API plays registered sounds and does not download
+audio files or fetch audio URLs.

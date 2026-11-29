@@ -1,12 +1,12 @@
 name: ServerLayer
-version: 0.2.9
+version: 0.3.0
 main: io.github.realscripter.serverlayer.ServerLayerPlugin
 api-version: '26.2'
 softdepend: [ViaVersion, ProtocolSupport]
 commands:
   customeffect:
     description: Play a client camera effect
-    usage: /customeffect motionblur <seconds> <strength 1-5>
+    usage: '/customeffect motionblur <seconds> <strength 1-5> | music | stopmusic | particles'
     permission: serverlayer.admin
   serverlayer:
     usage: /serverlayer [status|version|reload|log]

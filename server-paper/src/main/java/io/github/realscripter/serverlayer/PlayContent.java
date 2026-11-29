@@ -19,7 +19,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.scheduler.BukkitTask;
 
-final class PlayContent implements Listener, ServerLayerUi, io.github.realscripter.serverlayer.api.ServerLayerHud, io.github.realscripter.serverlayer.api.ServerLayerFeedback {
+final class PlayContent implements Listener, ServerLayerUi, io.github.realscripter.serverlayer.api.ServerLayerHud, io.github.realscripter.serverlayer.api.ServerLayerFeedback,
+        io.github.realscripter.serverlayer.api.ServerLayerMedia {
     private record Key(UUID player, InetSocketAddress address) {}
     private static final class Session {
         boolean requested;
@@ -30,6 +31,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         long nextOpen;
         long nextAction;
         long nextFeedback;
+        long nextMusic;
+        long nextBurst;
         String hud = "";
         boolean hudDirty;
         UUID token;
@@ -65,6 +68,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         server.getServicesManager().register(ServerLayerUi.class, this, plugin, ServicePriority.Normal);
         server.getServicesManager().register(io.github.realscripter.serverlayer.api.ServerLayerHud.class, this, plugin, ServicePriority.Normal);
         server.getServicesManager().register(io.github.realscripter.serverlayer.api.ServerLayerFeedback.class,
+            this, plugin, ServicePriority.Normal);
+        server.getServicesManager().register(io.github.realscripter.serverlayer.api.ServerLayerMedia.class,
             this, plugin, ServicePriority.Normal);
         ticker = server.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
     }
@@ -206,6 +211,52 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         }
     }
 
+    @Override public boolean playMusic(UUID id, String soundId, int seconds, int volumePercent, boolean loop) {
+        if (!ContentWire.musicId(soundId) || seconds < 1 || seconds > 600 || volumePercent < 1 || volumePercent > 100)
+            throw new IllegalArgumentException("Invalid music parameters");
+        Player player = mediaPlayer(id, ContentWire.MUSIC);
+        if (player == null) return false;
+        Session session = sessions.get(id);
+        long now = System.nanoTime();
+        if (session.nextMusic - now > 0) return false;
+        session.nextMusic = now + 1_000_000_000L;
+        byte[] name = soundId.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        send(player, "serverlayer:music", ByteBuffer.allocate(4 + name.length)
+            .putShort((short) seconds).put((byte) volumePercent).put((byte) (loop ? 1 : 0)).put(name).array());
+        return true;
+    }
+
+    @Override public boolean stopMusic(UUID id) {
+        Player player = mediaPlayer(id, ContentWire.MUSIC);
+        if (player == null) return false;
+        send(player, "serverlayer:music", new byte[0]);
+        return true;
+    }
+
+    @Override public boolean burst(UUID id, Burst effect, int count) {
+        if (count < 1 || count > 32) throw new IllegalArgumentException("Particle count must be 1–32");
+        Player player = mediaPlayer(id, ContentWire.PARTICLES);
+        if (player == null) return false;
+        Session session = sessions.get(id);
+        long now = System.nanoTime();
+        if (session.nextBurst - now > 0) return false;
+        session.nextBurst = now + 500_000_000L;
+        var particle = switch (effect) {
+            case SPARKS -> org.bukkit.Particle.ELECTRIC_SPARK;
+            case SMOKE -> org.bukkit.Particle.SMOKE;
+            case HEARTS -> org.bukkit.Particle.HEART;
+            case PORTAL -> org.bukkit.Particle.PORTAL;
+        };
+        player.spawnParticle(particle, player.getLocation().add(0, 1, 0), count, 0.45, 0.55, 0.45, 0.06);
+        return true;
+    }
+
+    private Player mediaPlayer(UUID id, int capability) {
+        if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the media API on the main thread");
+        Session session = sessions.get(id);
+        return session != null && session.confirmed && pack.allows(capability) ? plugin.getServer().getPlayer(id) : null;
+    }
+
     @Override public boolean notify(UUID id, Placement placement, String text, Cue cue) {
         if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the feedback API on the main thread");
         if (text.isBlank() || text.length() > 72 || text.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 167))
@@ -281,6 +332,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         if (config.getBoolean("features.hud", true)) flags |= ContentWire.HUD;
         if (config.getBoolean("features.camera-effects", true)) flags |= ContentWire.CAMERA;
         if (config.getBoolean("features.feedback", false)) flags |= ContentWire.FEEDBACK;
+        if (config.getBoolean("features.music", false)) flags |= ContentWire.MUSIC;
+        if (config.getBoolean("features.particles", false)) flags |= ContentWire.PARTICLES;
         var fingerprint = MessageDigest.getInstance("SHA-256");
         fingerprint.update((byte) flags);
         return new Pack(ui, bytes, fingerprint.digest(bytes), flags);

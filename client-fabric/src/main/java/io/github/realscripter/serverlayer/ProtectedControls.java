@@ -32,11 +32,21 @@ final class ProtectedControls {
             widgets.add(Button.builder(Component.literal("Disconnect"), button -> {
                 minecraft.disconnectFromWorld(Component.literal("Disconnected from ServerLayer."));
             }).bounds(x, height - 30, 101, 20).build());
+            if (screen instanceof PauseScreen && content.canPlayMusic()) {
+                widgets.add(Button.builder(musicLabel(content), button -> {
+                    content.toggleMusicMute();
+                    button.setMessage(musicLabel(content));
+                }).bounds(10, height - 30, 113, 20).build());
+            }
             ScreenEvents.afterExtract(screen).register((current, graphics, mx, my, tick) -> {
                 graphics.nextStratum();
                 graphics.centeredText(Screens.getFont(screen), "ServerLayer", x + 50, height - 43, 0xFF8DDCF5);
             });
         });
+    }
+
+    private static Component musicLabel(ClientContent content) {
+        return Component.literal(content.musicMuted() ? "Allow server music" : "Mute server music");
     }
 
     abstract static class ProtectedScreen extends Screen {

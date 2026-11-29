@@ -4,6 +4,11 @@ import java.util.Arrays;
 
 public final class ProtocolTest {
     public static void main(String[] args) {
+        if (!ContentWire.musicId("minecraft:music.game") || !ContentWire.musicId("serverlayer:music/boss-1")
+            || ContentWire.musicId("https://example.invalid/track.ogg")
+            || ContentWire.musicId("serverlayer:music/../track")
+            || ContentWire.musicId("minecraft:music." + "x".repeat(97)))
+            throw new AssertionError("Music identifier validation failed");
         var one = new Handshake(20);
         var two = new Handshake(20);
         byte[] response = Protocol.reply(one.challenge());

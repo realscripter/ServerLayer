@@ -19,7 +19,13 @@ public final class ContentWire {
     public static final int HUD = 4;
     public static final int CAMERA = 8;
     public static final int FEEDBACK = 16;
-    public static final int KNOWN_FLAGS = REPLACE_DISCONNECT | OPEN_ON_JOIN | HUD | CAMERA | FEEDBACK;
+    public static final int MUSIC = 32;
+    public static final int PARTICLES = 64;
+    public static final int KNOWN_FLAGS = REPLACE_DISCONNECT | OPEN_ON_JOIN | HUD | CAMERA | FEEDBACK | MUSIC | PARTICLES;
+
+    public static boolean musicId(String id) {
+        return id.length() <= 96 && id.matches("(?:minecraft:music[.][a-z0-9_.]+|serverlayer:music/[a-z0-9_-]+)");
+    }
     public static final int HEADER = Integer.BYTES + 1;
     private ContentWire() {}
 

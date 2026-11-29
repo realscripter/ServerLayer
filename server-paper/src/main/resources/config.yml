@@ -11,3 +11,5 @@ features:
   hud: true
   camera-effects: true
   feedback: false
+  music: false
+  particles: false

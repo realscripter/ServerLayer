@@ -1,5 +1,5 @@
 name: ServerLayerDemoMoney
-version: 0.2.9
+version: 0.3.0
 main: io.github.realscripter.serverlayer.demo.DemoMoney
 api-version: '26.2'
 depend: [ServerLayer]

@@ -33,6 +33,44 @@ final class ClientContent {
     private int uiOffset;
     private int offeredSize, offeredFlags;
     private ConsentScreen consent;
+    private net.minecraft.client.resources.sounds.SimpleSoundInstance music;
+    private long musicUntil, nextMusic;
+    private boolean musicMuted;
+
+    boolean canPlayMusic() { return allows(ContentWire.MUSIC); }
+    boolean musicMuted() { return musicMuted; }
+
+    void toggleMusicMute() {
+        musicMuted = !musicMuted;
+        if (musicMuted) stopMusic();
+    }
+
+    private void stopMusic() {
+        if (music != null) Minecraft.getInstance().getSoundManager().stop(music);
+        music = null;
+    }
+
+    private void receiveMusic(Minecraft minecraft, byte[] bytes) {
+        if (bytes.length == 0) {
+            stopMusic();
+            return;
+        }
+        long now = System.nanoTime();
+        if (musicMuted || nextMusic - now > 0 || bytes.length < 5 || bytes.length > 100) return;
+        var payload = ByteBuffer.wrap(bytes);
+        int seconds = Short.toUnsignedInt(payload.getShort());
+        int volume = Byte.toUnsignedInt(payload.get());
+        int loop = Byte.toUnsignedInt(payload.get());
+        String id = new String(bytes, 4, bytes.length - 4, java.nio.charset.StandardCharsets.US_ASCII);
+        if (seconds < 1 || seconds > 600 || volume < 1 || volume > 100 || loop > 1 || !ContentWire.musicId(id)) return;
+        nextMusic = now + 1_000_000_000L;
+        stopMusic();
+        music = new net.minecraft.client.resources.sounds.SimpleSoundInstance(Identifier.parse(id),
+            net.minecraft.sounds.SoundSource.MUSIC, volume / 100f, 1f, net.minecraft.util.RandomSource.create(),
+            loop == 1, 0, net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+        minecraft.getSoundManager().play(music);
+        musicUntil = now + seconds * 1_000_000_000L;
+    }
 
     private boolean allows(int feature) {
         return complete && packedUi != null && (offeredFlags & feature) != 0;
@@ -63,6 +101,10 @@ final class ClientContent {
 
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
         if (session != connection || !connected(minecraft)) return;
+        if (path.equals("content/music")) {
+            if (canPlayMusic()) receiveMusic(minecraft, bytes);
+            return;
+        }
         if (path.equals("content/motionblur")) {
             if (!allows(ContentWire.CAMERA) || bytes.length != 5) return;
             var payload = ByteBuffer.wrap(bytes);
@@ -122,6 +164,8 @@ final class ClientContent {
     void pauseOpened() { pendingUi = null; pendingToken = null; resumeUiAt = System.nanoTime() + 10_000_000_000L; }
 
     private void resetTransfer() {
+        stopMusic();
+        nextMusic = 0;
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
         consent = null;
@@ -156,6 +200,7 @@ final class ClientContent {
     }
 
     private void tick(Minecraft minecraft) {
+        if (music != null && musicUntil - System.nanoTime() <= 0) stopMusic();
         if (!connected(minecraft)) {
             if (session != null) {
                 resetTransfer();
@@ -284,7 +329,7 @@ final class ClientContent {
 
         @Override protected void init() {
             int x = width / 2;
-            int y = height / 2 + 47;
+            int y = height / 2 + 60;
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
                 Component.literal("Accept download"), button -> acceptOffer()).bounds(x - 130, y, 126, 20).build());
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
@@ -311,7 +356,7 @@ final class ClientContent {
         @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
             super.extractRenderState(graphics, mouseX, mouseY, tick);
             int x = width / 2;
-            int y = height / 2 - 53;
+            int y = height / 2 - 61;
             graphics.centeredText(font, "Download server content?", x, y, 0xFFFFFFFF);
             graphics.centeredText(font, String.format(Locale.ROOT, "%.1f KB", offeredSize / 1000.0), x, y + 13, 0xFFD1D9E0);
             graphics.centeredText(font, "Adds menus, buttons and images in Minecraft.", x, y + 29, 0xFFE3EBEF);
@@ -323,6 +368,10 @@ final class ClientContent {
                 graphics.centeredText(font, "Moves Disconnect to the bottom right.", x, y + 65, 0xFFE3EBEF);
             if ((offeredFlags & ContentWire.FEEDBACK) != 0)
                 graphics.centeredText(font, "Can show notices and play notification sounds.", x, y + 77, 0xFFE3EBEF);
+            if ((offeredFlags & ContentWire.MUSIC) != 0)
+                graphics.centeredText(font, "Can play music. You can mute it in Pause.", x, y + 89, 0xFFE3EBEF);
+            if ((offeredFlags & ContentWire.PARTICLES) != 0)
+                graphics.centeredText(font, "Can show particles around your character.", x, y + 101, 0xFFE3EBEF);
         }
     }
 

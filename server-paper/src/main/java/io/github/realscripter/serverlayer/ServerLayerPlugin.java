@@ -91,7 +91,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
         if (!sender.hasPermission("serverlayer.admin")) return java.util.List.of();
         if (command.getName().equals("customeffect")) {
             var choices = switch (args.length) {
-                case 1 -> java.util.List.of("motionblur");
+                case 1 -> java.util.List.of("motionblur", "music", "stopmusic", "particles");
                 case 2 -> java.util.List.of("1", "3", "5", "10");
                 case 3 -> java.util.List.of("1", "2", "3", "4", "5");
                 default -> java.util.List.<String>of();
@@ -108,6 +108,26 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof org.bukkit.entity.Player player)) {
             sender.sendMessage("Run this command in game.");
             return true;
+        }
+        if (args.length == 0) return false;
+        var id = player.getUniqueId();
+        switch (args[0]) {
+            case "music" -> {
+                if (args.length != 1) return false;
+                if (!content.playMusic(id, "minecraft:music.game", 30, 60, false))
+                    sender.sendMessage("Enable music in the config and accept the server content first.");
+                return true;
+            }
+            case "stopmusic" -> {
+                return args.length == 1 && content.stopMusic(id);
+            }
+            case "particles" -> {
+                if (args.length != 1) return false;
+                if (!content.burst(id, io.github.realscripter.serverlayer.api.ServerLayerMedia.Burst.SPARKS, 24))
+                    sender.sendMessage("Enable particles in the config and accept the server content first.");
+                return true;
+            }
+            default -> { }
         }
         if (args.length != 3 || !args[0].equalsIgnoreCase("motionblur")) return false;
         try {
