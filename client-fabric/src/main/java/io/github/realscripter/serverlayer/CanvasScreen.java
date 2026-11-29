@@ -14,6 +14,13 @@ import net.minecraft.resources.Identifier;
 
 final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final Ui model;
+    private final String[] labelValues = new String[128];
+
+    void updateLabel(int index, String text) {
+        if (index < model.layers().size() && model.layers().get(index) instanceof Ui.Label)
+            labelValues[index] = text;
+    }
+
     private final int[] progressValues = new int[128];
 
     void updateProgress(java.util.Map<Integer, Integer> updates) {
@@ -119,7 +126,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
             switch (model.layers().get(index)) {
                 case Ui.Box box -> graphics.fillGradient(x(box.x()), y(box.y()), x(box.x() + box.width()),
                     y(box.y() + box.height()), box.topArgb(), box.bottomArgb());
-                case Ui.Label label -> graphics.text(font, label.text(), x(label.x()), y(label.y()), label.argb());
+                case Ui.Label label -> graphics.text(font, labelValues[index] == null ? label.text() : labelValues[index], x(label.x()), y(label.y()), label.argb());
                 case Ui.Image image -> {
                     Identifier texture = textures.get(image);
                     if (texture == null || image.width() == 0 || image.height() == 0) continue;

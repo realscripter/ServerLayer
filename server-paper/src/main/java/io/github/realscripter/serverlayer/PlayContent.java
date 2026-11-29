@@ -43,6 +43,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         byte[] menuFrame;
         int menuOffset;
         final Map<Integer, Integer> progressUpdates = new HashMap<>();
+        final Map<Integer, MenuLabelWire> labelUpdates = new java.util.LinkedHashMap<>();
         java.util.Set<Integer> allowed = java.util.Set.of();
         IntConsumer action;
     }
@@ -229,6 +230,14 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                     session.progressUpdates.forEach((index, value) -> update.put((byte) (int) index).putShort((short) (int) value));
                     send(player, "serverlayer:ui-progress", update.array());
                     session.progressUpdates.clear();
+                }
+            }
+            if (session.confirmed && session.menuFrame == null && !session.labelUpdates.isEmpty()) {
+                Player player = plugin.getServer().getPlayer(entry.getKey());
+                if (player != null) {
+                    var updates = session.labelUpdates.values().iterator();
+                    send(player, "serverlayer:ui-label", updates.next().encode());
+                    updates.remove();
                 }
             }
             if (session.confirmed && session.hudDirty) {
@@ -433,6 +442,18 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         return true;
     }
 
+    @Override public boolean updateLabel(UUID id, UUID handle, int layerIndex, String text) {
+        java.util.Objects.requireNonNull(handle);
+        if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the UI API on the main thread");
+        var update = new MenuLabelWire(handle, layerIndex, text);
+        Session session = sessions.get(id);
+        if (session == null || !session.confirmed || !handle.equals(session.token) || session.menu == null
+            || layerIndex >= session.menu.layers().size() || !(session.menu.layers().get(layerIndex) instanceof Ui.Label))
+            return false;
+        session.labelUpdates.put(layerIndex, update);
+        return true;
+    }
+
     private static void clearMenu(Session session) {
         session.token = null;
         session.menu = null;
@@ -440,6 +461,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         session.menuFrame = null;
         session.menuOffset = 0;
         session.progressUpdates.clear();
+        session.labelUpdates.clear();
         session.action = null;
         session.allowed = java.util.Set.of();
     }

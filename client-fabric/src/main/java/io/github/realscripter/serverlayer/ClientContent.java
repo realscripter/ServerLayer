@@ -30,6 +30,7 @@ final class ClientContent {
     private Ui packedUi;
     private Ui pendingUi;
     private UUID pendingToken;
+    private final java.util.Map<Integer, String> pendingLabels = new java.util.HashMap<>();
     private final java.util.Map<Integer, Integer> pendingProgress = new java.util.HashMap<>();
     private long lastAutomaticOpen, resumeUiAt, lastRefresh;
     private byte[] uiFrame;
@@ -57,6 +58,7 @@ final class ClientContent {
         pendingUi = null;
         pendingToken = null;
         pendingProgress.clear();
+        pendingLabels.clear();
     }
 
     void toggleReducedMotion() {
@@ -209,6 +211,15 @@ final class ClientContent {
 
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
         if (consentRevoked || session != connection || !connected(minecraft)) return;
+        if (path.equals("content/ui-label")) {
+            try {
+                var update = MenuLabelWire.decode(bytes);
+                if (minecraft.gui.screen() instanceof CanvasScreen canvas && canvas.matches(update.handle()))
+                    canvas.updateLabel(update.index(), update.text());
+                else if (update.handle().equals(pendingToken)) pendingLabels.put(update.index(), update.text());
+            } catch (java.nio.charset.CharacterCodingException | IllegalArgumentException invalid) { }
+            return;
+        }
         if (path.equals("content/ui-progress")) {
             if (bytes.length < 19 || bytes.length > 400 || (bytes.length - 16) % 3 != 0) return;
             var packet = ByteBuffer.wrap(bytes);
@@ -232,6 +243,7 @@ final class ClientContent {
                 pendingUi = null;
                 pendingToken = null;
                 pendingProgress.clear();
+                pendingLabels.clear();
             }
             if (minecraft.gui.screen() instanceof CanvasScreen canvas && canvas.matches(handle))
                 minecraft.gui.setScreen(null);
@@ -302,7 +314,7 @@ final class ClientContent {
     }
 
     boolean hideVanilla() { return hideVanilla; }
-    void pauseOpened() { pendingUi = null; pendingToken = null; pendingProgress.clear(); resumeUiAt = System.nanoTime() + 10_000_000_000L; }
+    void pauseOpened() { pendingUi = null; pendingToken = null; pendingProgress.clear(); pendingLabels.clear(); resumeUiAt = System.nanoTime() + 10_000_000_000L; }
 
     private void resetTransfer() {
         stopMusic();
@@ -318,6 +330,7 @@ final class ClientContent {
         packedUi = pendingUi = null;
         pendingToken = null;
         pendingProgress.clear();
+        pendingLabels.clear();
         received = waitTicks = 0;
         lastChunkAt = 0;
         loading = null;
@@ -401,12 +414,14 @@ final class ClientContent {
                 if (token != null) send("dismiss/" + token);
             });
             canvas.updateProgress(pendingProgress);
+            pendingLabels.forEach(canvas::updateLabel);
             minecraft.gui.setScreen(canvas);
             if (token != null && minecraft.gui.screen() == canvas) send("opened/" + token);
             lastAutomaticOpen = System.nanoTime();
             pendingUi = null;
             pendingToken = null;
             pendingProgress.clear();
+            pendingLabels.clear();
         }
     }
 
@@ -503,6 +518,7 @@ final class ClientContent {
             packet.get(body);
             pendingUi = body.length == 0 ? packedUi : ContentWire.decode(body);
             pendingProgress.clear();
+            pendingLabels.clear();
             pendingToken = token;
         } catch (IOException | IllegalArgumentException ignored) { }
     }

@@ -20,6 +20,9 @@ public interface ServerLayerUi {
     /** Updates one progress layer of a tracked menu. Layer indices follow the original canvas order. */
     boolean updateProgress(UUID player, UUID handle, int layerIndex, int thousandths);
 
+    /** Replaces the plain text of a label in an open menu, preserving its position and color. */
+    boolean updateLabel(UUID player, UUID handle, int layerIndex, String text);
+
     default Optional<UUID> openTracked(UUID player, UiScreen screen) {
         return openTracked(player, screen.canvas(), id -> screen.dispatch(player, id));
     }

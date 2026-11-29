@@ -11,6 +11,8 @@ public final class ProtocolTest {
             HudWire.decode(java.util.Arrays.copyOf(hudPacket, hudPacket.length - 1));
             throw new AssertionError("Truncated HUD packet accepted");
         } catch (java.io.IOException expected) { }
+        var label = new MenuLabelWire(java.util.UUID.randomUUID(), 12, "Saldo • €10");
+        if (!label.equals(MenuLabelWire.decode(label.encode()))) throw new AssertionError("Label update round trip failed");
         var oldOffer = java.util.UUID.fromString("04ac43fa-130b-4999-81ea-e6775e9cc064");
         var currentOffer = java.util.UUID.fromString("e40af727-7cae-47a5-96f8-25063dd2cac6");
         if (!ContentWire.matchesOffer("loaded/" + currentOffer, "loaded/", currentOffer)
