@@ -1,0 +1,25 @@
+package io.github.realscripter.serverlayer.mixin;
+
+import io.github.realscripter.serverlayer.ServerLayerClient;
+
+import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
+import net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(ClientCommonPacketListenerImpl.class)
+abstract class ConfigurationCookieMixin {
+    @Shadow @Final protected Connection connection;
+
+    @Inject(method = "handleRequestCookie", at = @At("HEAD"), cancellable = true)
+    private void serverlayer$answerChallenge(ClientboundCookieRequestPacket packet, CallbackInfo callback) {
+        if ((Object) this instanceof ClientConfigurationPacketListenerImpl &&
+            ServerLayerClient.answer(packet.key(), connection)) callback.cancel();
+    }
+}

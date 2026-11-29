@@ -45,6 +45,8 @@ with create_connection(("127.0.0.1", 25588), timeout=15) as sock, sock.makefile(
         data = stream.read(size)
         if data[0] == 14:  # Select Known Packs
             sock.sendall(packet(7, varint(0)))
+        if data[0] == 0:  # Cookie request, answer without a stored value
+            sock.sendall(packet(1, data[1:] + bytes([0])))
         if data[0] == 3:
             raise AssertionError("Server reached play without ServerLayer")
         if data[0] == 2 and b"ServerLayer is required to join this server" in data:

@@ -1,19 +1,15 @@
 package io.github.realscripter.serverlayer;
 
-import io.papermc.paper.connection.PlayerConfigurationConnection;
-import io.papermc.paper.connection.PlayerConnection;
+import java.util.HexFormat;
 import io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Player;
+import org.bukkit.NamespacedKey;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -21,12 +17,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ServerLayerPlugin extends JavaPlugin implements Listener {
     private static final int MAX_PENDING = 32;
     private final Semaphore permits = new Semaphore(MAX_PENDING);
-    private final Map<PlayerConfigurationConnection, Handshake> pending = new ConcurrentHashMap<>();
     private boolean required;
     private int timeout;
     private volatile boolean accepting;
     private volatile boolean directOnly;
-    private Paper26Transport transport;
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -38,22 +32,6 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
             && !YamlConfiguration.loadConfiguration(new java.io.File("spigot.yml")).getBoolean("settings.bungeecord")
             && !getServer().getPluginManager().isPluginEnabled("ViaVersion")
             && !getServer().getPluginManager().isPluginEnabled("ProtocolSupport");
-        if (directOnly) {
-            try {
-                transport = new Paper26Transport();
-            } catch (ReflectiveOperationException | RuntimeException failure) {
-                directOnly = false;
-                getLogger().log(java.util.logging.Level.SEVERE, "Paper 26.2 transport unavailable", failure);
-            }
-        }
-        getServer().getMessenger().registerIncomingPluginChannel(this, Protocol.REPLY,
-            new org.bukkit.plugin.messaging.PluginMessageListener() {
-                @Override public void onPluginMessageReceived(String channel, Player player, byte[] bytes) {}
-                @Override public void onPluginMessageReceived(String channel, PlayerConnection connection, byte[] bytes) {
-                    var state = pending.get(connection);
-                    if (state != null) state.accept(bytes, System.nanoTime());
-                }
-            });
         getServer().getPluginManager().registerEvents(this, this);
         accepting = true;
         getLogger().info("ServerLayer " + Protocol.VERSION + " ready. Direct 26.2 configuration: " + directOnly);
@@ -69,25 +47,26 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
             connection.disconnect(Component.text("ServerLayer is busy. Please reconnect."));
             return;
         }
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout);
-        var handshake = new Handshake(until);
         try {
-            pending.put(connection, handshake);
-            transport.send(connection, handshake.challenge());
-            Boolean valid = handshake.result().completeOnTimeout(null, timeout, TimeUnit.SECONDS).join();
-            if (!Boolean.TRUE.equals(valid) && required && connection.isConnected())
-                connection.disconnect(compatibilityMessage(valid == null));
+            var handshake = new Handshake(System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout));
+            byte[] challenge = handshake.challenge();
+            var key = new NamespacedKey(Protocol.NAMESPACE, Protocol.COOKIE_PREFIX + HexFormat.of().formatHex(challenge));
+            byte[] reply = connection.retrieveCookie(key).completeOnTimeout(null, timeout, TimeUnit.SECONDS).join();
+            if (reply == null) handshake.abort();
+            else handshake.accept(reply, System.nanoTime());
+            if (required && connection.isConnected() &&
+                (!accepting || !handshake.result().join())) {
+                connection.disconnect(compatibilityMessage(reply == null));
+            }
         } catch (RuntimeException error) {
             if (connection.isConnected()) connection.disconnect(Component.text("ServerLayer handshake failed."));
         } finally {
-            handshake.abort();
-            pending.remove(connection, handshake);
             permits.release();
         }
     }
 
     private static Component compatibilityMessage(boolean missing) {
-        return Component.text("ServerLayer", NamedTextColor.AQUA, TextDecoration.BOLD)
+        return Component.text("ServerLayer", NamedTextColor.AQUA)
             .append(Component.text("\n\n"))
             .append(Component.text(missing ? "ServerLayer is required to join this server."
                 : "This ServerLayer version is incompatible.", NamedTextColor.RED))
@@ -101,13 +80,12 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
 
     @Override public void onDisable() {
         accepting = false;
-        pending.values().forEach(Handshake::abort);
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length > 1 || (args.length == 1 && !args[0].equals("status") && !args[0].equals("version"))) return false;
         sender.sendMessage("ServerLayer " + Protocol.VERSION + " · Minecraft " + Protocol.MINECRAFT
-            + " · Required: " + required + " · Direct: " + directOnly + " · Pending: " + pending.size());
+            + " · Required: " + required + " · Direct: " + directOnly + " · Pending: " + (MAX_PENDING - permits.availablePermits()));
         return true;
     }
 }
