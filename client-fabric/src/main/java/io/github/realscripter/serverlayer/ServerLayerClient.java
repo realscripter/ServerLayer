@@ -46,6 +46,22 @@ public final class ServerLayerClient implements ClientModInitializer {
         return true;
     }
 
+    public static boolean answerContent(Identifier key, Connection connection) {
+        if (!key.getNamespace().equals(Protocol.NAMESPACE)) return false;
+        String path = key.getPath();
+        if (!path.startsWith("content/") || ACTIVE.get() != connection) return false;
+        int separator = path.indexOf("/frame/");
+        if (separator < 0 || separator > 24 || path.length() - separator - 7 > (ContentWire.CHUNK + 5) * 2) return false;
+        try {
+            byte[] frame = HexFormat.of().parseHex(path.substring(separator + 7));
+            receive(Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, path.substring(0, separator)), frame, connection);
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+        connection.send(new ServerboundCookieResponsePacket(key, null));
+        return true;
+    }
+
     public static boolean answer(Identifier key, Connection connection) {
         if (!key.getNamespace().equals(Protocol.NAMESPACE)) return false;
         String path = key.getPath();

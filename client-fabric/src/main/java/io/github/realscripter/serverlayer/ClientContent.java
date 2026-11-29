@@ -122,11 +122,11 @@ final class ClientContent {
             requested = true;
             send("ready");
         }
-        return !complete;
+        return !complete && waitTicks < 40;
     }
 
     boolean drawingWorldContent(Minecraft minecraft) {
-        return connected(minecraft) && requested && !complete && !reloading;
+        return connected(minecraft) && requested && !complete && !reloading && waitTicks < 40;
     }
 
     private void tick(Minecraft minecraft) {
@@ -157,7 +157,7 @@ final class ClientContent {
         }
         if (requested && !complete && data == null && waitTicks > 0 && waitTicks % 10 == 0)
             send("ready");
-        if (requested && !complete && ++waitTicks > (reloading ? 400 : 40)) {
+        if (requested && !complete && ++waitTicks > 400) {
             complete = true;
             data = null;
             if (minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
@@ -202,8 +202,10 @@ final class ClientContent {
                 throw new IOException("Invalid content hash");
             packedUi = ContentWire.decode(data);
             complete = true;
+            org.slf4j.LoggerFactory.getLogger("ServerLayer").info("Loaded {} bytes of server content", received);
             send("loaded");
         } catch (IOException | IllegalArgumentException | NoSuchAlgorithmException invalid) {
+            org.slf4j.LoggerFactory.getLogger("ServerLayer").warn("Rejected server content after {} bytes ({})", received, invalid.getClass().getSimpleName());
             complete = true;
             data = null;
             pendingUi = null;

@@ -92,6 +92,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             var session = sessions.get(player.getUniqueId());
             if (session == null || !session.sent || session.confirmed) return;
             session.confirmed = true;
+            remember("Client loaded " + pack.bytes.length + " bytes: " + player.getName());
             new io.github.realscripter.serverlayer.api.ServerLayerReadyEvent(player).callEvent();
             if (pack.openOnJoin && session.token == null) openPack(player);
         } else if (value.startsWith("action/") && value.length() <= 50) {
@@ -112,12 +113,17 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         if (channel.equals(ContentWire.UI)) {
             for (int offset = 0; offset < bytes.length; offset += ContentWire.CHUNK) {
                 byte[] slice = java.util.Arrays.copyOfRange(bytes, offset, Math.min(offset + ContentWire.CHUNK, bytes.length));
-                player.getConnection().storeCookie(new org.bukkit.NamespacedKey(Protocol.NAMESPACE,
-                    path + "/" + offset + "/" + bytes.length), slice);
+                sendFrame(player, path + "/" + offset + "/" + bytes.length, slice);
             }
         } else {
-            player.getConnection().storeCookie(new org.bukkit.NamespacedKey(Protocol.NAMESPACE, path), bytes);
+            sendFrame(player, path, bytes);
         }
+    }
+
+    private void sendFrame(Player player, String path, byte[] bytes) {
+        String frame = path + "/frame/" + java.util.HexFormat.of().formatHex(bytes);
+        var key = new org.bukkit.NamespacedKey(Protocol.NAMESPACE, frame);
+        player.getConnection().retrieveCookie(key).completeOnTimeout(null, 5, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     private void receive(String channel, Player player, byte[] bytes) {

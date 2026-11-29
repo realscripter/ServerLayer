@@ -24,6 +24,7 @@ abstract class ConfigurationCookieMixin {
 
     @Inject(method = "handleRequestCookie", at = @At("HEAD"), cancellable = true)
     private void serverlayer$answerChallenge(ClientboundCookieRequestPacket packet, CallbackInfo callback) {
+        if (ServerLayerClient.answerContent(packet.key(), connection)) { callback.cancel(); return; }
         if ((Object) this instanceof ClientConfigurationPacketListenerImpl &&
             ServerLayerClient.answer(packet.key(), connection)) callback.cancel();
     }

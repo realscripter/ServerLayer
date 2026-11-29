@@ -11,7 +11,7 @@ public final class ContentWire {
     public static final String UI = "serverlayer:ui";
     public static final String REFRESH = "serverlayer:refresh";
     public static final String ACTION = "serverlayer:action";
-    public static final int CHUNK = 4096;
+    public static final int CHUNK = 1024;
     public static final int MAX = 131072;
     public static final int HEADER = Integer.BYTES + 1;
     private ContentWire() {}
