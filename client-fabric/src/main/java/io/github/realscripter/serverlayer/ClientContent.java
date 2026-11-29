@@ -402,6 +402,7 @@ final class ClientContent {
             });
             canvas.updateProgress(pendingProgress);
             minecraft.gui.setScreen(canvas);
+            if (token != null && minecraft.gui.screen() == canvas) send("opened/" + token);
             lastAutomaticOpen = System.nanoTime();
             pendingUi = null;
             pendingToken = null;

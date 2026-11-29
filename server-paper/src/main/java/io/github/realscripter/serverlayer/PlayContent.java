@@ -39,6 +39,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         boolean hudDirty;
         UUID token;
         Ui menu;
+        boolean menuOpened;
         byte[] menuFrame;
         int menuOffset;
         final Map<Integer, Integer> progressUpdates = new HashMap<>();
@@ -141,10 +142,17 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             remember("Client loaded " + pack.bytes.length + " bytes: " + player.getName());
             new io.github.realscripter.serverlayer.api.ServerLayerReadyEvent(player).callEvent();
             if (pack.allows(ContentWire.OPEN_ON_JOIN) && session.token == null) openPack(player);
+        } else if (value.startsWith("opened/")) {
+            Player player = game.getPlayer();
+            Session session = sessions.get(player.getUniqueId());
+            if (session == null || !session.confirmed || session.menuOpened || session.menuFrame != null ||
+                !ContentWire.matchesOffer(value, "opened/", session.token)) return;
+            session.menuOpened = true;
+            new io.github.realscripter.serverlayer.api.ServerLayerMenuOpenedEvent(player, session.token).callEvent();
         } else if (value.startsWith("dismiss/")) {
             Player player = game.getPlayer();
             Session session = sessions.get(player.getUniqueId());
-            if (session == null || !session.confirmed || !ContentWire.matchesOffer(value, "dismiss/", session.token)) return;
+            if (session == null || !session.confirmed || !session.menuOpened || !ContentWire.matchesOffer(value, "dismiss/", session.token)) return;
             UUID handle = session.token;
             clearMenu(session);
             new io.github.realscripter.serverlayer.api.ServerLayerMenuDismissedEvent(player, handle).callEvent();
@@ -195,7 +203,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             send(player, ContentWire.CONTENT, header.put(pack.digest).array());
             return;
         }
-        if (!channel.equals(ContentWire.ACTION) || bytes.length != 18 || session.token == null) return;
+        if (!channel.equals(ContentWire.ACTION) || bytes.length != 18 || !session.menuOpened || session.token == null) return;
         long now = System.nanoTime();
         if (session.nextAction - now > 0) return;
         session.nextAction = now + 250_000_000L;
@@ -428,6 +436,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     private static void clearMenu(Session session) {
         session.token = null;
         session.menu = null;
+        session.menuOpened = false;
         session.menuFrame = null;
         session.menuOffset = 0;
         session.progressUpdates.clear();
