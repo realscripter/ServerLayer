@@ -21,7 +21,7 @@ final class ClientContent {
     private boolean requested, complete, hideVanilla;
     private byte[] data, hash;
     private int received, waitTicks;
-    private long shownAt;
+    private long shownAt, finishedAt;
     private LoadingScreen loading;
     private boolean reloading;
     private Ui packedUi;
@@ -34,13 +34,14 @@ final class ClientContent {
     ClientContent(java.util.function.Supplier<Connection> active) {
         this.active = active;
         ProtectedControls.install(this);
-        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) -> {
-            if (!(screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen)) return;
-            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(screen).register((current, graphics, x, y, delta) -> {
-                if (connected(minecraft) && !reloading && (!requested || !complete || data != null))
-                    drawProgress(graphics, screen.getFont(), width, Math.max(28, height - 33));
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, "content_progress"), (graphics, tick) -> {
+                Minecraft minecraft = Minecraft.getInstance();
+                if (minecraft.gui.screen() == null && connected(minecraft) && requested && !reloading &&
+                    (!complete || (finishedAt != 0 && System.nanoTime() - finishedAt < 1_250_000_000L))) {
+                    drawProgress(graphics, minecraft.font, graphics.guiWidth(), 37);
+                }
             });
-        });
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
@@ -93,6 +94,7 @@ final class ClientContent {
         packedUi = pendingUi = null;
         pendingToken = null;
         received = waitTicks = 0;
+        finishedAt = 0;
         loading = null;
         reloading = false;
     }
@@ -114,8 +116,7 @@ final class ClientContent {
             hideVanilla = false;
         }
         var screen = minecraft.gui.screen();
-        if (!requested && minecraft.player != null && minecraft.level != null &&
-            (screen == null || (!reloading && screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen))) {
+        if (!requested && minecraft.player != null && minecraft.level != null && screen == null) {
             requested = true;
             send("ready");
             if (reloading) {
@@ -171,6 +172,7 @@ final class ClientContent {
                 throw new IOException("Invalid content hash");
             packedUi = ContentWire.decode(data);
             complete = true;
+            finishedAt = System.nanoTime();
         } catch (IOException | IllegalArgumentException | NoSuchAlgorithmException invalid) {
             complete = true;
             data = null;
