@@ -1,6 +1,6 @@
 # ServerLayer
 
-A Fabric mod and Paper plugin for interactive Minecraft menus, live HUDs, custom textures and item models, animations, camera effects, music, spatial audio and particles. Players install one client mod.
+ServerLayer is a dependency for Minecraft projects. Its Paper plugin and Fabric mod give other projects an API for interactive menus, live HUDs, custom textures and item models, animations, camera effects, music, spatial audio and particles. Your project defines the content and gameplay. Players install one shared Fabric mod.
 
 ## Install
 
