@@ -52,6 +52,7 @@ final class ProtectedControls {
     private static final class ContentOverview extends ProtectedScreen {
         private final Screen parent;
         private final ClientContent content;
+        private Button permission;
 
         ContentOverview(Screen parent, ClientContent content) {
             super(Component.literal("Server content"));
@@ -63,13 +64,30 @@ final class ProtectedControls {
             int w = Math.min(200, width - 16);
             int x = (width - w) / 2;
             int y = Math.max(72, height / 2 + 34);
-            var revoke = addRenderableWidget(Button.builder(Component.literal("Withdraw permission"), button -> {
-                content.revokeConsent();
-                button.active = false;
+            permission = addRenderableWidget(Button.builder(permissionLabel(), button -> {
+                if (content.hasContentConsent()) {
+                    content.revokeConsent();
+                    button.setMessage(permissionLabel());
+                    button.active = content.canRequestContent();
+                } else if (content.requestContent(minecraft)) {
+                    minecraft.gui.setScreen(null);
+                }
             }).bounds(x, y, w, 20).build());
-            revoke.active = content.hasContentConsent();
+            permission.active = content.hasContentConsent() || content.canRequestContent();
             addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> onClose())
                 .bounds(x, y + 24, w, 20).build());
+        }
+
+        @Override public void tick() {
+            super.tick();
+            if (permission == null) return;
+            permission.active = content.hasContentConsent() || content.canRequestContent();
+            Component label = permissionLabel();
+            if (!label.equals(permission.getMessage())) permission.setMessage(label);
+        }
+
+        private Component permissionLabel() {
+            return Component.literal(content.hasContentConsent() ? "Withdraw permission" : "Request server content");
         }
 
         @Override public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics,

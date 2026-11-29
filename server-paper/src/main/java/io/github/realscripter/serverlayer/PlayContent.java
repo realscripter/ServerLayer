@@ -28,6 +28,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         boolean sent;
         boolean confirmed;
         boolean revoked;
+        long nextOfferRequest;
         UUID offer;
         int offset;
         long nextOpen;
@@ -107,6 +108,17 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         String value = event.getIdentifier().value();
         if (value.equals("ready")) {
             receive(ContentWire.READY, game.getPlayer(), new byte[]{1});
+        } else if (value.equals("reoffer")) {
+            Player player = game.getPlayer();
+            UUID id = player.getUniqueId();
+            Session session = sessions.get(id);
+            long now = System.nanoTime();
+            if (session == null || session.confirmed || session.nextOfferRequest - now > 0) return;
+            session.nextOfferRequest = now + 2_000_000_000L;
+            transfers.remove(id);
+            session.requested = session.accepted = session.sent = session.revoked = false;
+            session.offset = 0;
+            receive(ContentWire.READY, player, new byte[]{1});
         } else if (value.equals("revoke")) {
             UUID id = game.getPlayer().getUniqueId();
             Session session = sessions.get(id);

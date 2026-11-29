@@ -27,6 +27,7 @@ final class ClientContent {
     private LoadingScreen loading;
     private boolean reloading;
     private boolean consentRevoked;
+    private long nextOfferRequest;
     private Ui packedUi;
     private Ui pendingUi;
     private UUID pendingToken;
@@ -474,7 +475,7 @@ final class ClientContent {
                 resetTransfer();
                 session = null;
                 hideVanilla = false;
-                lastAutomaticOpen = resumeUiAt = lastRefresh = 0;
+                lastAutomaticOpen = resumeUiAt = lastRefresh = nextOfferRequest = 0;
             }
             return;
         }
@@ -535,7 +536,7 @@ final class ClientContent {
     }
 
     java.util.List<String> activeContentDetails() {
-        if (consentRevoked) return java.util.List.of("Permission withdrawn for this connection.");
+        if (consentRevoked) return java.util.List.of("Permission withdrawn. You can request content again.");
         if (!hasContentConsent()) return java.util.List.of("No server content is active.");
         var lines = new java.util.ArrayList<String>();
         lines.add(String.format(Locale.ROOT, "Package downloaded: %.1f KB", offeredSize / 1000.0));
@@ -551,6 +552,21 @@ final class ClientContent {
         return lines;
     }
 
+    boolean canRequestContent() {
+        return (consentRevoked || complete && packedUi == null) && nextOfferRequest - System.nanoTime() <= 0;
+    }
+
+    boolean requestContent(Minecraft minecraft) {
+        if (!canRequestContent() || !connected(minecraft)) return false;
+        nextOfferRequest = System.nanoTime() + 2_000_000_000L;
+        resetTransfer();
+        consentRevoked = false;
+        requested = true;
+        reloading = true;
+        send("reoffer");
+        return true;
+    }
+
     void revokeConsent() {
         if (!hasContentConsent()) return;
         send("revoke");
@@ -562,7 +578,7 @@ final class ClientContent {
         cancelDownload();
         resetTransfer();
         session = null;
-        lastAutomaticOpen = resumeUiAt = lastRefresh = 0;
+        lastAutomaticOpen = resumeUiAt = lastRefresh = nextOfferRequest = 0;
     }
 
     private void cancelDownload() {
