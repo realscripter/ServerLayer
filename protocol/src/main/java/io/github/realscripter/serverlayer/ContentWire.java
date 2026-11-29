@@ -13,6 +13,8 @@ public final class ContentWire {
     public static final String ACTION = "serverlayer:action";
     public static final int CHUNK = 1024;
     public static final int MAX = 131072;
+    public static final int MENU_TOKEN_BYTES = 16;
+    public static final int MENU_FRAME_MAX = MAX + MENU_TOKEN_BYTES;
     public static final int ARCHIVE_MAX = 400_000_000;
     public static final int REPLACE_DISCONNECT = 1;
     public static final int OPEN_ON_JOIN = 2;

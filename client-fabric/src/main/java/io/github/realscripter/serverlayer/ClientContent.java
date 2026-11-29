@@ -33,6 +33,7 @@ final class ClientContent {
     private final java.util.Map<Integer, Integer> pendingProgress = new java.util.HashMap<>();
     private long lastAutomaticOpen, resumeUiAt, lastRefresh;
     private byte[] uiFrame;
+    private long lastMenuChunkAt;
     private java.util.List<HudWire.Row> hud = java.util.List.of();
     private int uiOffset;
     private int offeredSize, offeredFlags;
@@ -270,14 +271,15 @@ final class ClientContent {
                 minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
             resetTransfer();
             reloading = true;
-        } else if (!menusDisabled && path.startsWith("content/ui/") && path.length() <= 24) {
+        } else if (!menusDisabled && complete && packedUi != null && path.startsWith("content/ui/") && path.length() <= 24) {
             String[] parts = path.split("/", -1);
             if (parts.length != 4) return;
             try {
                 int offset = Integer.parseInt(parts[2]);
                 int total = Integer.parseInt(parts[3]);
-                if (total < 16 || total > 24_016 || offset < 0 || offset > total || bytes.length == 0 ||
-                    bytes.length > ContentWire.CHUNK || bytes.length > total - offset) return;
+                if (total < ContentWire.MENU_TOKEN_BYTES || total > ContentWire.MENU_FRAME_MAX ||
+                    offset < 0 || offset >= total || offset % ContentWire.CHUNK != 0 ||
+                    bytes.length != Math.min(ContentWire.CHUNK, total - offset)) return;
                 if (offset == 0) {
                     uiFrame = new byte[total];
                     uiOffset = 0;
@@ -285,6 +287,7 @@ final class ClientContent {
                 if (uiFrame == null || uiFrame.length != total || uiOffset != offset) return;
                 System.arraycopy(bytes, 0, uiFrame, offset, bytes.length);
                 uiOffset += bytes.length;
+                lastMenuChunkAt = System.nanoTime();
                 if (uiOffset == total) {
                     acceptUi(uiFrame);
                     uiFrame = null;
@@ -343,6 +346,10 @@ final class ClientContent {
 
     private void tick(Minecraft minecraft) {
         long now = System.nanoTime();
+        if (uiFrame != null && now - lastMenuChunkAt >= DOWNLOAD_IDLE_NANOS) {
+            uiFrame = null;
+            uiOffset = 0;
+        }
         if ((music != null || outgoingMusic != null) && connected(minecraft)) tickMusic(minecraft, now);
         if (!connected(minecraft)) {
             if (session != null) {

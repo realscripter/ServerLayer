@@ -39,6 +39,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         boolean hudDirty;
         UUID token;
         Ui menu;
+        byte[] menuFrame;
+        int menuOffset;
         final Map<Integer, Integer> progressUpdates = new HashMap<>();
         java.util.Set<Integer> allowed = java.util.Set.of();
         IntConsumer action;
@@ -169,14 +171,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
 
     private void send(Player player, String channel, byte[] bytes) {
         String path = "content/" + channel.substring(channel.indexOf(':') + 1);
-        if (channel.equals(ContentWire.UI)) {
-            for (int offset = 0; offset < bytes.length; offset += ContentWire.CHUNK) {
-                byte[] slice = java.util.Arrays.copyOfRange(bytes, offset, Math.min(offset + ContentWire.CHUNK, bytes.length));
-                sendFrame(player, path + "/" + offset + "/" + bytes.length, slice);
-            }
-        } else {
-            sendFrame(player, path, bytes);
-        }
+        sendFrame(player, path, bytes);
     }
 
     private void sendFrame(Player player, String path, byte[] bytes) {
@@ -218,7 +213,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         if (!approvals.isEmpty()) approvals.values().removeIf(expires -> expires - now <= 0);
         for (var entry : sessions.entrySet()) {
             Session session = entry.getValue();
-            if (session.confirmed && !session.progressUpdates.isEmpty()) {
+            if (session.confirmed && session.menuFrame == null && !session.progressUpdates.isEmpty()) {
                 Player player = plugin.getServer().getPlayer(entry.getKey());
                 if (player != null) {
                     var update = ByteBuffer.allocate(16 + session.progressUpdates.size() * 3);
@@ -242,6 +237,11 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             var session = sessions.get(id);
             Player player = plugin.getServer().getPlayer(id);
             if (session == null || player == null) continue;
+            if (session.confirmed) {
+                if (sendMenuChunk(player, session)) transfers.addLast(id);
+                continue;
+            }
+            if (!session.accepted || session.sent) continue;
             int size = Math.min(ContentWire.CHUNK, pack.bytes.length - session.offset);
             byte[] frame = ByteBuffer.allocate(1 + Integer.BYTES + size).put((byte) 1)
                 .putInt(session.offset).put(pack.bytes, session.offset, size).array();
@@ -253,6 +253,17 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                 remember("Sent " + pack.bytes.length + " bytes to " + player.getName());
             }
         }
+    }
+
+    private boolean sendMenuChunk(Player player, Session session) {
+        byte[] frame = session.menuFrame;
+        if (frame == null) return false;
+        int offset = session.menuOffset;
+        int end = Math.min(offset + ContentWire.CHUNK, frame.length);
+        sendFrame(player, "content/ui/" + offset + "/" + frame.length, java.util.Arrays.copyOfRange(frame, offset, end));
+        session.menuOffset = end;
+        if (end == frame.length) session.menuFrame = null;
+        return session.menuFrame != null;
     }
 
     @Override public boolean playMusic(UUID id, String soundId, int seconds, int volumePercent, boolean loop) {
@@ -373,7 +384,6 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         long now = System.nanoTime();
         if (session == null || !session.confirmed || player == null || session.nextOpen - now > 0) return java.util.Optional.empty();
         byte[] data = ui == pack.ui ? new byte[0] : ContentWire.encode(ui);
-        if (data.length > 24_000) throw new IllegalArgumentException("Interactive canvas exceeds 24 KB");
         session.nextOpen = now + 500_000_000L;
         clearMenu(session);
         session.token = UUID.randomUUID();
@@ -382,9 +392,11 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         for (var layer : ui.layers()) if (layer instanceof Ui.Control control) ids.add(control.id());
         session.allowed = java.util.Set.copyOf(ids);
         session.action = action;
-        var frame = ByteBuffer.allocate(16 + data.length);
+        var frame = ByteBuffer.allocate(ContentWire.MENU_TOKEN_BYTES + data.length);
         ContentWire.putToken(frame, session.token);
-        send(player, ContentWire.UI, frame.put(data).array());
+        session.menuFrame = frame.put(data).array();
+        transfers.remove(id);
+        transfers.addLast(id);
         return java.util.Optional.of(session.token);
     }
 
@@ -416,6 +428,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     private static void clearMenu(Session session) {
         session.token = null;
         session.menu = null;
+        session.menuFrame = null;
+        session.menuOffset = 0;
         session.progressUpdates.clear();
         session.action = null;
         session.allowed = java.util.Set.of();
