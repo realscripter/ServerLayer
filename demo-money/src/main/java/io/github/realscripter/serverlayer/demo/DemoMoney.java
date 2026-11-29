@@ -20,6 +20,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class DemoMoney extends JavaPlugin implements Listener {
     private static final int OPENING_BALANCE = 100;
     private static final int COIN_VALUE = 25;
+    private static final int SAVINGS_GOAL = 500;
     private static final int MAX_BALANCE = 1_000_000;
     private NamespacedKey balanceKey;
     private NamespacedKey coinKey;
@@ -43,7 +44,12 @@ public final class DemoMoney extends JavaPlugin implements Listener {
         return "Saldo  $ " + NumberFormat.getIntegerInstance(Locale.forLanguageTag("nl-NL")).format(balance(player));
     }
 
-    private void update(Player player) { hud.show(player.getUniqueId(), label(player)); }
+    private void update(Player player) {
+        hud.show(player.getUniqueId(), label(player));
+        int savings = Math.clamp(balance(player), 0, SAVINGS_GOAL);
+        hud.showRow(player.getUniqueId(), 1, "Spaardoel  $" + savings + " / $" + SAVINGS_GOAL,
+            savings * 1000 / SAVINGS_GOAL);
+    }
 
     private void change(Player player, int amount) {
         player.getPersistentDataContainer().set(balanceKey, PersistentDataType.INTEGER, amount);
