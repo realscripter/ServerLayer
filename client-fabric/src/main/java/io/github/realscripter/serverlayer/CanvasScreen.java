@@ -29,7 +29,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final java.util.Map<Integer, String> countdownLabels = new java.util.HashMap<>();
     private long previousElapsed = -1;
     private final IntConsumer action;
-    private final java.util.Map<String, net.minecraft.world.item.ItemStack> itemPreviews = new java.util.HashMap<>();
+    private final java.util.Map<Ui.ItemPreview, net.minecraft.world.item.ItemStack> itemPreviews = new java.util.HashMap<>();
     private final IdentityHashMap<Ui.Image, Identifier> textures = new IdentityHashMap<>();
 
     CanvasScreen(Ui model, UUID handle, IntConsumer action, Runnable dismiss) {
@@ -49,9 +49,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
         for (var layer : model.layers()) {
             if (layer instanceof Ui.Image image && !textures.containsKey(image)) createTexture(image);
             if (layer instanceof Ui.ItemPreview preview)
-                itemPreviews.computeIfAbsent(preview.itemId(), id ->
-                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(Identifier.parse(id))
-                        .map(net.minecraft.world.item.ItemStack::new).orElse(net.minecraft.world.item.ItemStack.EMPTY));
+                itemPreviews.computeIfAbsent(preview, this::createItemPreview);
             if (layer instanceof Ui.Checkbox checkbox && action != null) {
                 int x = x(checkbox.x()), y = y(checkbox.y());
                 int w = x(checkbox.x() + checkbox.width()) - x;
@@ -73,6 +71,18 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                         .bounds(x, y, w, h).build());
             }
         }
+    }
+
+    private net.minecraft.world.item.ItemStack createItemPreview(Ui.ItemPreview preview) {
+        var stack = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(Identifier.parse(preview.itemId()))
+            .map(net.minecraft.world.item.ItemStack::new).orElse(net.minecraft.world.item.ItemStack.EMPTY);
+        if (!stack.isEmpty() && !preview.modelId().isEmpty()) {
+            var model = Identifier.parse(preview.modelId());
+            var resource = model.withPath("items/" + model.getPath() + ".json");
+            if (minecraft.getResourceManager().getResource(resource).isPresent())
+                stack.set(net.minecraft.core.component.DataComponents.ITEM_MODEL, model);
+        }
+        return stack;
     }
 
     private void createTexture(Ui.Image image) {
@@ -139,7 +149,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                     graphics.text(font, label, x(timer.x()), y(timer.y()), timer.argb());
                 }
                 case Ui.ItemPreview preview -> {
-                    var stack = itemPreviews.get(preview.itemId());
+                    var stack = itemPreviews.get(preview);
                     if (stack == null || stack.isEmpty()) continue;
                     int left = x(preview.x()), top = y(preview.y());
                     int w = x(preview.x() + preview.width()) - left;

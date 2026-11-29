@@ -66,11 +66,18 @@ public record Ui(String title, List<Layer> layers) {
         }
     }
 
-    public record ItemPreview(int x, int y, int width, int height, String itemId) implements Layer {
+    public record ItemPreview(int x, int y, int width, int height, String itemId, String modelId) implements Layer {
+        public ItemPreview(int x, int y, int width, int height, String itemId) {
+            this(x, y, width, height, itemId, "");
+        }
+
         public ItemPreview {
             bounds(x, y, width, height);
             if (width == 0 || height == 0 || itemId.length() > 80 || !itemId.matches("minecraft:[a-z0-9_]+"))
                 throw new IllegalArgumentException("Invalid item preview");
+            if (!modelId.isEmpty() && (modelId.length() > 128 ||
+                !modelId.matches("[a-z0-9_.-]+:[a-z0-9_-]+(?:/[a-z0-9_-]+)*")))
+                throw new IllegalArgumentException("Invalid item preview model");
         }
     }
 

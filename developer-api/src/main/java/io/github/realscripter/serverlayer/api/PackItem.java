@@ -42,6 +42,12 @@ public record PackItem(NamespacedKey id, Material base, Optional<NamespacedKey> 
         return item;
     }
 
+    /** Creates a preview layer using this item's base material and resource-pack model. */
+    public Ui.ItemPreview preview(UiRect bounds) {
+        return new Ui.ItemPreview(bounds.x(), bounds.y(), bounds.width(), bounds.height(),
+            base.getKey().toString(), model.map(NamespacedKey::toString).orElse(""));
+    }
+
     public boolean matches(ItemStack item) {
         return item != null && item.getType() == base && identify(item).filter(id::equals).isPresent();
     }

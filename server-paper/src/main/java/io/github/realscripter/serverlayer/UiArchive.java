@@ -57,8 +57,8 @@ final class UiArchive {
                     layers.add(new Ui.Checkbox(num(p,1), num(p,2), num(p,3), num(p,4), p[5], Boolean.parseBoolean(p[6])));
                 }
                 case "item" -> {
-                    check(p, 6);
-                    layers.add(new Ui.ItemPreview(num(p,1), num(p,2), num(p,3), num(p,4), p[5]));
+                    if (p.length != 6 && p.length != 7) throw new IOException("Bad item entry");
+                    layers.add(new Ui.ItemPreview(num(p,1), num(p,2), num(p,3), num(p,4), p[5], p.length == 7 ? p[6] : ""));
                 }
                 case "image" -> {
                     check(p, 6);

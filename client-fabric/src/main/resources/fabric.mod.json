@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "serverlayer",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "name": "ServerLayer",
   "environment": "client",
   "entrypoints": {"client": ["io.github.realscripter.serverlayer.ServerLayerClient"]},

@@ -77,9 +77,10 @@ public final class ContentWire {
                         out.writeInt(countdown.seconds());
                     }
                     case Ui.ItemPreview preview -> {
-                        out.writeByte(7);
+                        out.writeByte(preview.modelId().isEmpty() ? 7 : 9);
                         coords(out, preview.x(), preview.y(), preview.width(), preview.height());
                         out.writeUTF(preview.itemId());
+                        if (!preview.modelId().isEmpty()) out.writeUTF(preview.modelId());
                     }
                     case Ui.Checkbox checkbox -> {
                         out.writeByte(8);
@@ -133,6 +134,7 @@ public final class ContentWire {
                     in.readUnsignedShort(), in.readInt(), in.readInt());
                 case 6 -> new Ui.Countdown(x, y, in.readInt(), in.readInt());
                 case 7 -> new Ui.ItemPreview(x, y, in.readUnsignedShort(), in.readUnsignedShort(), in.readUTF());
+                case 9 -> new Ui.ItemPreview(x, y, in.readUnsignedShort(), in.readUnsignedShort(), in.readUTF(), in.readUTF());
                 case 8 -> {
                     int width = in.readUnsignedShort(), id = in.readUnsignedShort();
                     String label = in.readUTF();
