@@ -51,6 +51,11 @@ final class UiArchive {
                     check(p, 5);
                     layers.add(new Ui.Countdown(num(p,1), num(p,2), color(p[4]), num(p,3)));
                 }
+                case "checkbox" -> {
+                    check(p, 7);
+                    if (!p[6].equals("true") && !p[6].equals("false")) throw new IOException("Invalid checkbox state");
+                    layers.add(new Ui.Checkbox(num(p,1), num(p,2), num(p,3), num(p,4), p[5], Boolean.parseBoolean(p[6])));
+                }
                 case "item" -> {
                     check(p, 6);
                     layers.add(new Ui.ItemPreview(num(p,1), num(p,2), num(p,3), num(p,4), p[5]));

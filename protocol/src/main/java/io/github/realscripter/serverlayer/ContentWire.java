@@ -81,6 +81,15 @@ public final class ContentWire {
                         coords(out, preview.x(), preview.y(), preview.width(), preview.height());
                         out.writeUTF(preview.itemId());
                     }
+                    case Ui.Checkbox checkbox -> {
+                        out.writeByte(8);
+                        out.writeShort(checkbox.x());
+                        out.writeShort(checkbox.y());
+                        out.writeShort(checkbox.width());
+                        out.writeShort(checkbox.id());
+                        out.writeUTF(checkbox.text());
+                        out.writeBoolean(checkbox.selected());
+                    }
                     case Ui.Button button -> {
                         out.writeByte(3);
                         coords(out, button.x(), button.y(), button.width(), button.height());
@@ -124,6 +133,13 @@ public final class ContentWire {
                     in.readUnsignedShort(), in.readInt(), in.readInt());
                 case 6 -> new Ui.Countdown(x, y, in.readInt(), in.readInt());
                 case 7 -> new Ui.ItemPreview(x, y, in.readUnsignedShort(), in.readUnsignedShort(), in.readUTF());
+                case 8 -> {
+                    int width = in.readUnsignedShort(), id = in.readUnsignedShort();
+                    String label = in.readUTF();
+                    int selected = in.readUnsignedByte();
+                    if (selected > 1) throw new IOException("Invalid checkbox state");
+                    yield new Ui.Checkbox(x, y, width, id, label, selected == 1);
+                }
                 default -> throw new IOException("Unknown UI layer type");
             });
         }

@@ -22,7 +22,8 @@ public final class ProtocolTest {
         var menu = new io.github.realscripter.serverlayer.api.Ui("Quest", java.util.List.of(
             new io.github.realscripter.serverlayer.api.Ui.Progress(10, 20, 700, 40, 625, 0xFF222222, 0xFF44EE99),
             new io.github.realscripter.serverlayer.api.Ui.Countdown(10, 60, 0xFFFFFFFF, 90),
-            new io.github.realscripter.serverlayer.api.Ui.ItemPreview(100, 160, 100, 100, "minecraft:diamond")));
+            new io.github.realscripter.serverlayer.api.Ui.ItemPreview(100, 160, 100, 100, "minecraft:diamond"),
+            new io.github.realscripter.serverlayer.api.Ui.Checkbox(10, 220, 500, 17, "Music", true)));
         if (!ContentWire.decode(ContentWire.encode(menu)).equals(menu))
             throw new AssertionError("Progress and countdown round trip failed");
         try {

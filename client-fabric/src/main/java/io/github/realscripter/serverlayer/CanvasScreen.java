@@ -14,6 +14,7 @@ import net.minecraft.resources.Identifier;
 
 final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final Ui model;
+    private final java.util.Map<Integer, Boolean> checkboxStates = new java.util.HashMap<>();
     private final long openedAt = System.nanoTime();
     private final java.util.Map<Integer, String> countdownLabels = new java.util.HashMap<>();
     private long previousElapsed = -1;
@@ -34,6 +35,18 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                 itemPreviews.computeIfAbsent(preview.itemId(), id ->
                     net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(Identifier.parse(id))
                         .map(net.minecraft.world.item.ItemStack::new).orElse(net.minecraft.world.item.ItemStack.EMPTY));
+            if (layer instanceof Ui.Checkbox checkbox && action != null) {
+                int x = x(checkbox.x()), y = y(checkbox.y());
+                int w = x(checkbox.x() + checkbox.width()) - x;
+                int boxSize = net.minecraft.client.gui.components.Checkbox.getBoxSize(font);
+                if (w >= boxSize && y + boxSize <= height - ProtectedControls.FOOTER)
+                    addRenderableWidget(net.minecraft.client.gui.components.Checkbox.builder(Component.literal(checkbox.text()), font)
+                        .pos(x, y).maxWidth(w).selected(checkboxStates.getOrDefault(checkbox.id(), checkbox.selected()))
+                        .onValueChange((widget, selected) -> {
+                            checkboxStates.put(checkbox.id(), selected);
+                            action.accept(checkbox.id());
+                        }).build());
+            }
             if (layer instanceof Ui.Button button && action != null) {
                 int x = x(button.x()), y = y(button.y());
                 int w = x(button.x() + button.width()) - x;
@@ -125,7 +138,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                     graphics.fakeItem(stack, 0, 0);
                     matrix.popMatrix();
                 }
-                case Ui.Button button -> { }
+                case Ui.Control control -> { }
             }
         }
         if (itemName != null && contentHeight >= 16 && width > 12) {

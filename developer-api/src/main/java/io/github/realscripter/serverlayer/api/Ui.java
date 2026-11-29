@@ -13,13 +13,17 @@ public record Ui(String title, List<Layer> layers) {
         int pixels = 0;
         for (var layer : layers) {
             if (layer instanceof Image image) pixels += image.pixelWidth() * image.pixelHeight();
-            if (layer instanceof Button button && !ids.add(button.id()))
-                throw new IllegalArgumentException("Duplicate button id: " + button.id());
+            if (layer instanceof Control control && !ids.add(control.id()))
+                throw new IllegalArgumentException("Duplicate control id: " + control.id());
         }
         if (pixels > 24000) throw new IllegalArgumentException("UI texture budget exceeded");
     }
 
-    public sealed interface Layer permits Box, Label, Button, Image, Progress, Countdown, ItemPreview { }
+    public sealed interface Layer permits Box, Label, Control, Image, Progress, Countdown, ItemPreview { }
+
+    public sealed interface Control extends Layer permits Button, Checkbox {
+        int id();
+    }
 
     public record Box(int x, int y, int width, int height, int topArgb, int bottomArgb) implements Layer {
         public Box { bounds(x, y, width, height); }
@@ -29,7 +33,7 @@ public record Ui(String title, List<Layer> layers) {
         public Label { bounds(x, y, 0, 0); Ui.text(text); }
     }
 
-    public record Button(int x, int y, int width, int height, int id, String text) implements Layer {
+    public record Button(int x, int y, int width, int height, int id, String text) implements Control {
         public Button {
             bounds(x, y, width, height);
             if (id < 0 || id > 65535 || width == 0 || height == 0) throw new IllegalArgumentException("Invalid button");
@@ -51,6 +55,14 @@ public record Ui(String title, List<Layer> layers) {
         public Countdown {
             bounds(x, y, 0, 0);
             if (seconds < 0 || seconds > 86400) throw new IllegalArgumentException("Invalid countdown");
+        }
+    }
+
+    public record Checkbox(int x, int y, int width, int id, String text, boolean selected) implements Control {
+        public Checkbox {
+            bounds(x, y, width, 0);
+            if (y == 1000 || width < 1 || id < 0 || id > 65535) throw new IllegalArgumentException("Invalid checkbox");
+            Ui.text(text);
         }
     }
 

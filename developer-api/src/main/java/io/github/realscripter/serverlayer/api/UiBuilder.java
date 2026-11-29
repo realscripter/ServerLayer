@@ -41,6 +41,14 @@ public final class UiBuilder {
         return this;
     }
 
+    public UiBuilder checkbox(int x, int y, int width, int id, String text, boolean selected, UiAction action) {
+        Objects.requireNonNull(action);
+        if (actions.containsKey(id)) throw new IllegalArgumentException("Duplicate control " + id);
+        layer(new Ui.Checkbox(x, y, width, id, text, selected));
+        actions.put(id, action);
+        return this;
+    }
+
     public UiBuilder progress(UiRect r, double value, UiColor track, UiColor fill) {
         if (!Double.isFinite(value) || value < 0 || value > 1)
             throw new IllegalArgumentException("Invalid progress value");
