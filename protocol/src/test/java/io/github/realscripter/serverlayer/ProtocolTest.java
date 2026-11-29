@@ -4,6 +4,14 @@ import java.util.Arrays;
 
 public final class ProtocolTest {
     public static void main(String[] args) throws java.io.IOException {
+        var oldOffer = java.util.UUID.fromString("04ac43fa-130b-4999-81ea-e6775e9cc064");
+        var currentOffer = java.util.UUID.fromString("e40af727-7cae-47a5-96f8-25063dd2cac6");
+        if (!ContentWire.matchesOffer("loaded/" + currentOffer, "loaded/", currentOffer)
+            || ContentWire.matchesOffer("loaded/" + oldOffer, "loaded/", currentOffer)
+            || ContentWire.matchesOffer("accept/" + currentOffer, "loaded/", currentOffer)
+            || ContentWire.matchesOffer("loaded/" + currentOffer + "a", "loaded/", currentOffer)
+            || ContentWire.matchesOffer("loaded/" + currentOffer, "loaded/", null))
+            throw new AssertionError("Incorrect confirmation offer binding");
         var menu = new io.github.realscripter.serverlayer.api.Ui("Quest", java.util.List.of(
             new io.github.realscripter.serverlayer.api.Ui.Progress(10, 20, 700, 40, 625, 0xFF222222, 0xFF44EE99),
             new io.github.realscripter.serverlayer.api.Ui.Countdown(10, 60, 0xFFFFFFFF, 90)));

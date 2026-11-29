@@ -28,6 +28,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         boolean sent;
         boolean confirmed;
         boolean revoked;
+        UUID offer;
         int offset;
         long nextOpen;
         long nextAction;
@@ -112,27 +113,28 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             session.allowed = java.util.Set.of();
             transfers.remove(id);
             remember("Content consent withdrawn by " + game.getPlayer().getName());
-        } else if (value.matches("accept/[a-f0-9]{64}")) {
+        } else if (value.startsWith("accept/")) {
             Player player = game.getPlayer();
             var session = sessions.get(player.getUniqueId());
             if (session == null || session.revoked || !session.requested || session.accepted ||
-                !value.substring(7).equals(java.util.HexFormat.of().formatHex(pack.digest))) return;
+                !ContentWire.matchesOffer(value, "accept/", session.offer)) return;
             session.accepted = true;
             transfers.addLast(player.getUniqueId());
             remember("Download accepted by " + player.getName());
-        } else if (value.matches("cancel/[a-f0-9]{64}")) {
+        } else if (value.startsWith("cancel/")) {
             Player player = game.getPlayer();
             UUID id = player.getUniqueId();
             Session session = sessions.get(id);
             if (session == null || !session.accepted || session.confirmed ||
-                !value.substring(7).equals(java.util.HexFormat.of().formatHex(pack.digest))) return;
+                !ContentWire.matchesOffer(value, "cancel/", session.offer)) return;
             transfers.remove(id);
             session.sent = false;
             remember("Download canceled by " + player.getName());
-        } else if (value.equals("loaded")) {
+        } else if (value.startsWith("loaded/")) {
             Player player = game.getPlayer();
             var session = sessions.get(player.getUniqueId());
-            if (session == null || session.revoked || !session.sent || session.confirmed) return;
+            if (session == null || session.revoked || !session.sent || session.confirmed
+                || !ContentWire.matchesOffer(value, "loaded/", session.offer)) return;
             session.confirmed = true;
             remember("Client loaded " + pack.bytes.length + " bytes: " + player.getName());
             new io.github.realscripter.serverlayer.api.ServerLayerReadyEvent(player).callEvent();
@@ -184,9 +186,11 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             session.requested = true;
             remember("Content requested by " + player.getName());
             byte flags = (byte) pack.flags;
-            byte[] header = ByteBuffer.allocate(1 + ContentWire.HEADER + pack.digest.length)
-                .put((byte) 0).putInt(pack.bytes.length).put(flags).put(pack.digest).array();
-            send(player, ContentWire.CONTENT, header);
+            session.offer = UUID.randomUUID();
+            var header = ByteBuffer.allocate(ContentWire.MANIFEST_SIZE)
+                .put((byte) 0).putInt(pack.bytes.length).put(flags);
+            ContentWire.putToken(header, session.offer);
+            send(player, ContentWire.CONTENT, header.put(pack.digest).array());
             return;
         }
         if (!channel.equals(ContentWire.ACTION) || bytes.length != 18 || session.token == null) return;
@@ -425,6 +429,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                     session.hudDirty = pack.allows(ContentWire.HUD) && !session.hud.isEmpty();
                     session.confirmed = false;
                     session.requested = false;
+                    session.offer = null;
                     session.token = null;
                     session.action = null;
                     session.allowed = java.util.Set.of();

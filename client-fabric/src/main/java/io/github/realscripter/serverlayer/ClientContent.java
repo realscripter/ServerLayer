@@ -33,6 +33,7 @@ final class ClientContent {
     private String hud = "";
     private int uiOffset;
     private int offeredSize, offeredFlags;
+    private UUID offer;
     private ConsentScreen consent;
     private ServerMusicTrack music, outgoingMusic;
     private long nextMusic;
@@ -263,6 +264,7 @@ final class ClientContent {
         nextMusic = 0;
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
+        offer = null;
         consent = null;
         data = hash = uiFrame = null;
         uiOffset = 0;
@@ -381,7 +383,7 @@ final class ClientContent {
 
     private void cancelDownload() {
         if (complete) return;
-        if (data != null && hash != null) send("cancel/" + java.util.HexFormat.of().formatHex(hash));
+        if (data != null && offer != null) send("cancel/" + offer);
         complete = true;
         data = hash = null;
     }
@@ -392,13 +394,14 @@ final class ClientContent {
             ByteBuffer packet = ByteBuffer.wrap(bytes);
             int type = packet.get();
             if (type == 0) {
-                if (offeredSize != 0 || bytes.length != 1 + ContentWire.HEADER + 32) throw new IOException("Invalid manifest");
+                if (offeredSize != 0 || bytes.length != ContentWire.MANIFEST_SIZE) throw new IOException("Invalid manifest");
                 int size = packet.getInt();
                 int flags = Byte.toUnsignedInt(packet.get());
                 if (size <= 0 || size > ContentWire.MAX || (flags & ~ContentWire.KNOWN_FLAGS) != 0)
                     throw new IOException("Invalid manifest");
                 offeredSize = size;
                 offeredFlags = flags;
+                offer = ContentWire.readToken(packet);
                 hash = new byte[32];
                 packet.get(hash);
                 return;
@@ -419,7 +422,7 @@ final class ClientContent {
             hideVanilla = (offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0;
             complete = true;
             org.slf4j.LoggerFactory.getLogger("ServerLayer").info("Loaded {} bytes of server content", received);
-            send("loaded");
+            send("loaded/" + offer);
         } catch (IOException | IllegalArgumentException | NoSuchAlgorithmException invalid) {
             org.slf4j.LoggerFactory.getLogger("ServerLayer").warn("Rejected server content after {} bytes ({})", received, invalid.getClass().getSimpleName());
             cancelDownload();
@@ -480,7 +483,7 @@ final class ClientContent {
             loading = new LoadingScreen();
             shownAt = System.nanoTime();
             minecraft.gui.setScreen(loading);
-            send("accept/" + java.util.HexFormat.of().formatHex(hash));
+            send("accept/" + offer);
         }
 
         @Override public void onClose() {
