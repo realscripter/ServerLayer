@@ -42,6 +42,15 @@ final class UiArchive {
                 case "box" -> { check(p, 7); layers.add(new Ui.Box(num(p,1), num(p,2), num(p,3), num(p,4), color(p[5]), color(p[6]))); }
                 case "text" -> { check(p, 5); layers.add(new Ui.Label(num(p,1), num(p,2), color(p[3]), p[4])); }
                 case "button" -> { check(p, 7); layers.add(new Ui.Button(num(p,1), num(p,2), num(p,3), num(p,4), num(p,5), p[6])); }
+                case "progress" -> {
+                    check(p, 8);
+                    layers.add(new Ui.Progress(num(p,1), num(p,2), num(p,3), num(p,4),
+                        num(p,5), color(p[6]), color(p[7])));
+                }
+                case "countdown" -> {
+                    check(p, 5);
+                    layers.add(new Ui.Countdown(num(p,1), num(p,2), color(p[4]), num(p,3)));
+                }
                 case "image" -> {
                     check(p, 6);
                     Ui.Image image = image(archive, p, 24000 - imagePixels);
@@ -90,6 +99,8 @@ final class UiArchive {
             new Ui.Box(220, 250, 560, 480, 0xF0243647, 0xF0162430),
             new Ui.Label(265, 330, 0xFF82D5F5, "ServerLayer UI"),
             new Ui.Label(265, 420, 0xFFE3EBEF, "This content came from the server."),
-            new Ui.Button(265, 530, 240, 105, 1, "Try button")));
+            new Ui.Button(265, 530, 240, 105, 1, "Try button"),
+            new Ui.Progress(265, 660, 310, 25, 625, 0xFF1C232C, 0xFF62D6A3),
+            new Ui.Countdown(630, 655, 0xFFE3EBEF, 90)));
     }
 }

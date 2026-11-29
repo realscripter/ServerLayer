@@ -14,6 +14,9 @@ import net.minecraft.resources.Identifier;
 
 final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final Ui model;
+    private final long openedAt = System.nanoTime();
+    private final java.util.Map<Integer, String> countdownLabels = new java.util.HashMap<>();
+    private long previousElapsed = -1;
     private final IntConsumer action;
     private final IdentityHashMap<Ui.Image, Identifier> textures = new IdentityHashMap<>();
 
@@ -59,6 +62,11 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private int y(int units) { return units * Math.max(0, height - ProtectedControls.FOOTER) / 1000; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
+        long elapsed = (System.nanoTime() - openedAt) / 1_000_000_000L;
+        if (elapsed != previousElapsed) {
+            countdownLabels.clear();
+            previousElapsed = elapsed;
+        }
         graphics.enableScissor(0, 0, width, Math.max(0, height - ProtectedControls.FOOTER));
         for (var layer : model.layers()) {
             switch (layer) {
@@ -77,6 +85,20 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                     graphics.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0f, 0f,
                         image.pixelWidth(), image.pixelHeight(), image.pixelWidth(), image.pixelHeight());
                     matrix.popMatrix();
+                }
+                case Ui.Progress bar -> {
+                    int left = x(bar.x()), top = y(bar.y());
+                    int right = x(bar.x() + bar.width()), bottom = y(bar.y() + bar.height());
+                    graphics.fill(left, top, right, bottom, bar.trackArgb());
+                    int fill = ((right - left) * bar.value() + 500) / 1000;
+                    if (fill > 0) graphics.fill(left, top, left + fill, bottom, bar.fillArgb());
+                }
+                case Ui.Countdown timer -> {
+                    String label = countdownLabels.computeIfAbsent(timer.seconds(), seconds -> {
+                        long remaining = Math.max(0, seconds - elapsed);
+                        return String.format(java.util.Locale.ROOT, "%02d:%02d", remaining / 60, remaining % 60);
+                    });
+                    graphics.text(font, label, x(timer.x()), y(timer.y()), timer.argb());
                 }
                 case Ui.Button button -> { }
             }

@@ -38,12 +38,14 @@ public final class UiBuilder {
     }
 
     public UiBuilder progress(UiRect r, double value, UiColor track, UiColor fill) {
-        if (!Double.isFinite(value) || value < 0 || value > 1 || layers.size() > 126)
-            throw new IllegalArgumentException("Invalid progress value or layer limit");
-        panel(r, track, track);
-        int visible = (int) Math.round(r.width() * value);
-        if (visible > 0) panel(new UiRect(r.x(), r.y(), visible, r.height()), fill, fill);
-        return this;
+        if (!Double.isFinite(value) || value < 0 || value > 1)
+            throw new IllegalArgumentException("Invalid progress value");
+        return layer(new Ui.Progress(r.x(), r.y(), r.width(), r.height(), (int) Math.round(value * 1000),
+            track.argb(), fill.argb()));
+    }
+
+    public UiBuilder countdown(int x, int y, int seconds, UiColor color) {
+        return layer(new Ui.Countdown(x, y, color.argb(), seconds));
     }
 
     public UiScreen build() { return new UiScreen(new Ui(title, layers), actions); }

@@ -60,3 +60,18 @@ ServerLayer mute button. Music stops on package reload, disconnect, or timeout.
 For custom music, register a sound such as `serverlayer:music/boss` in an active
 Minecraft resource pack. This API plays registered sounds and does not download
 audio files or fetch audio URLs.
+
+## Progress bars and countdowns
+
+Use `UiBuilder.progress(bounds, value, track, fill)` for fractions from 0 to 1
+and `UiBuilder.countdown(x, y, seconds, color)` for a local display timer.
+A countdown starts when its menu opens and stops at zero. Gameplay timers
+should remain authoritative on Paper.
+
+An archive descriptor can use these rows (coordinates and progress value are
+in thousandths, colors are ARGB hex):
+
+```text
+progress|265|660|310|25|625|FF1C232C|FF62D6A3
+countdown|630|655|90|FFE3EBEF
+```

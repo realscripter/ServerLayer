@@ -19,7 +19,7 @@ public record Ui(String title, List<Layer> layers) {
         if (pixels > 24000) throw new IllegalArgumentException("UI texture budget exceeded");
     }
 
-    public sealed interface Layer permits Box, Label, Button, Image { }
+    public sealed interface Layer permits Box, Label, Button, Image, Progress, Countdown { }
 
     public record Box(int x, int y, int width, int height, int topArgb, int bottomArgb) implements Layer {
         public Box { bounds(x, y, width, height); }
@@ -34,6 +34,23 @@ public record Ui(String title, List<Layer> layers) {
             bounds(x, y, width, height);
             if (id < 0 || id > 65535 || width == 0 || height == 0) throw new IllegalArgumentException("Invalid button");
             Ui.text(text);
+        }
+    }
+
+    /** A bar filled to the given number of thousandths. */
+    public record Progress(int x, int y, int width, int height, int value, int trackArgb, int fillArgb) implements Layer {
+        public Progress {
+            bounds(x, y, width, height);
+            if (width == 0 || height == 0 || value < 0 || value > 1000)
+                throw new IllegalArgumentException("Invalid progress bar");
+        }
+    }
+
+    /** A local timer, started when the menu opens. It never triggers a server action. */
+    public record Countdown(int x, int y, int argb, int seconds) implements Layer {
+        public Countdown {
+            bounds(x, y, 0, 0);
+            if (seconds < 0 || seconds > 86400) throw new IllegalArgumentException("Invalid countdown");
         }
     }
 

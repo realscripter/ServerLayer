@@ -3,7 +3,16 @@ package io.github.realscripter.serverlayer;
 import java.util.Arrays;
 
 public final class ProtocolTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws java.io.IOException {
+        var menu = new io.github.realscripter.serverlayer.api.Ui("Quest", java.util.List.of(
+            new io.github.realscripter.serverlayer.api.Ui.Progress(10, 20, 700, 40, 625, 0xFF222222, 0xFF44EE99),
+            new io.github.realscripter.serverlayer.api.Ui.Countdown(10, 60, 0xFFFFFFFF, 90)));
+        if (!ContentWire.decode(ContentWire.encode(menu)).equals(menu))
+            throw new AssertionError("Progress and countdown round trip failed");
+        try {
+            new io.github.realscripter.serverlayer.api.Ui.Progress(0, 0, 100, 20, 1001, -1, -1);
+            throw new AssertionError("Invalid progress value accepted");
+        } catch (IllegalArgumentException expected) { }
         var tracks = java.util.List.of(
             new io.github.realscripter.serverlayer.api.ServerLayerMedia.Track("minecraft:music.game", 10, 60),
             new io.github.realscripter.serverlayer.api.ServerLayerMedia.Track("serverlayer:music/boss", 20, 90));

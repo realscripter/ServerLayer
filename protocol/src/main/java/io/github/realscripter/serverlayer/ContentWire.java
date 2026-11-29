@@ -57,6 +57,20 @@ public final class ContentWire {
                         out.writeByte(image.pixelHeight());
                         for (int pixel : image.argb()) out.writeInt(pixel);
                     }
+                    case Ui.Progress progress -> {
+                        out.writeByte(5);
+                        coords(out, progress.x(), progress.y(), progress.width(), progress.height());
+                        out.writeShort(progress.value());
+                        out.writeInt(progress.trackArgb());
+                        out.writeInt(progress.fillArgb());
+                    }
+                    case Ui.Countdown countdown -> {
+                        out.writeByte(6);
+                        out.writeShort(countdown.x());
+                        out.writeShort(countdown.y());
+                        out.writeInt(countdown.argb());
+                        out.writeInt(countdown.seconds());
+                    }
                     case Ui.Button button -> {
                         out.writeByte(3);
                         coords(out, button.x(), button.y(), button.width(), button.height());
@@ -96,6 +110,9 @@ public final class ContentWire {
                 case 2 -> new Ui.Label(x, y, in.readInt(), in.readUTF());
                 case 3 -> new Ui.Button(x, y, in.readUnsignedShort(), in.readUnsignedShort(), in.readUnsignedShort(), in.readUTF());
                 case 4 -> image(in, x, y);
+                case 5 -> new Ui.Progress(x, y, in.readUnsignedShort(), in.readUnsignedShort(),
+                    in.readUnsignedShort(), in.readInt(), in.readInt());
+                case 6 -> new Ui.Countdown(x, y, in.readInt(), in.readInt());
                 default -> throw new IOException("Unknown UI layer type");
             });
         }
