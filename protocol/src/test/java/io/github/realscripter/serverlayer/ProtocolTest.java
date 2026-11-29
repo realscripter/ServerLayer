@@ -1,9 +1,12 @@
 package io.github.realscripter.serverlayer;
 
+import io.github.realscripter.serverlayer.api.Ui;
+
 import java.util.Arrays;
 
 public final class ProtocolTest {
     public static void main(String[] args) throws java.io.IOException {
+        checkNewMenuLayers();
         var hud = java.util.List.of(new HudWire.Row("Coins: 50", -1), new HudWire.Row("Quest", 450));
         byte[] hudPacket = HudWire.encode(hud);
         if (!HudWire.decode(hudPacket).equals(hud)) throw new AssertionError("HUD round trip failed");
@@ -81,5 +84,27 @@ public final class ProtocolTest {
 
     private static void require(boolean result) {
         if (!result) throw new AssertionError("Protocol check failed");
+    }
+
+    private static void checkNewMenuLayers() throws java.io.IOException {
+        var choice = new Ui.Choice(0, 0, 500, 120, java.util.List.of(
+            new Ui.Option(21, "One"), new Ui.Option(22, "Two")), 1);
+        var menu = new Ui("Menu", java.util.List.of(
+            new Ui.TextBlock(0, 120, 500, 180, -1, Ui.Align.CENTER, "A wrapped label"),
+            new Ui.Tooltip(0, 0, 500, 120, "Details"),
+            new Ui.Panel(0, 0, 500, 500, 0xFF101010, 0xFF202020, -1),
+            new Ui.Sprite(new Ui.Image(500, 0, 120, 120, 4, 1, new int[]{1, 2, 3, 4}), 2, 4, true),
+            choice));
+        byte[] encoded = ContentWire.encode(menu);
+        if (!java.util.Arrays.equals(encoded, ContentWire.encode(ContentWire.decode(encoded))))
+            throw new AssertionError("Expanded menu layer round trip failed");
+        try {
+            new Ui("Collision", java.util.List.of(choice, new Ui.Button(500, 0, 80, 80, 22, "Collision")));
+            throw new AssertionError("Duplicate choice action accepted");
+        } catch (IllegalArgumentException expected) { }
+        try {
+            ContentWire.decode(java.util.Arrays.copyOf(encoded, encoded.length - 1));
+            throw new AssertionError("Truncated choice accepted");
+        } catch (java.io.IOException expected) { }
     }
 }

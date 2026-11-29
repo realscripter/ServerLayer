@@ -35,7 +35,7 @@ final class UiArchive {
         int imagePixels = 0;
         for (String line : text.lines().toList()) {
             if (line.isBlank() || line.startsWith("#")) continue;
-            String[] p = line.split("\\|", 8);
+            String[] p = line.split("\\|", line.startsWith("sprite|") || line.startsWith("choice|") ? 9 : 8);
             if (layers.size() >= 128) throw new IllegalArgumentException("Too many layers");
             switch (p[0]) {
                 case "title" -> { check(p, 2); title = p[1]; }
@@ -59,6 +59,36 @@ final class UiArchive {
                 case "item" -> {
                     if (p.length != 6 && p.length != 7) throw new IOException("Bad item entry");
                     layers.add(new Ui.ItemPreview(num(p,1), num(p,2), num(p,3), num(p,4), p[5], p.length == 7 ? p[6] : ""));
+                }
+                case "paragraph" -> {
+                    check(p, 8);
+                    layers.add(new Ui.TextBlock(num(p,1), num(p,2), num(p,3), num(p,4), color(p[5]),
+                        Ui.Align.valueOf(p[6].toUpperCase(java.util.Locale.ROOT)), p[7]));
+                }
+                case "tooltip" -> {
+                    check(p, 6);
+                    layers.add(new Ui.Tooltip(num(p,1), num(p,2), num(p,3), num(p,4), p[5]));
+                }
+                case "panel" -> {
+                    check(p, 8);
+                    layers.add(new Ui.Panel(num(p,1), num(p,2), num(p,3), num(p,4), color(p[5]), color(p[6]), color(p[7])));
+                }
+                case "choice" -> {
+                    check(p, 7);
+                    var options = new ArrayList<Ui.Option>();
+                    for (String option : p[6].split(";", 9)) {
+                        String[] fields = option.split(":", 2);
+                        check(fields, 2);
+                        options.add(new Ui.Option(Integer.parseInt(fields[0]), fields[1]));
+                    }
+                    layers.add(new Ui.Choice(num(p,1), num(p,2), num(p,3), num(p,4), options, num(p,5)));
+                }
+                case "sprite" -> {
+                    check(p, 9);
+                    if (!p[8].equals("true") && !p[8].equals("false")) throw new IOException("Invalid sprite loop flag");
+                    Ui.Image sheet = image(archive, p, 24000 - imagePixels);
+                    imagePixels += sheet.pixelWidth() * sheet.pixelHeight();
+                    layers.add(new Ui.Sprite(sheet, num(p,6), num(p,7), Boolean.parseBoolean(p[8])));
                 }
                 case "image" -> {
                     check(p, 6);

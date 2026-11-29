@@ -434,7 +434,10 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         session.token = UUID.randomUUID();
         session.menu = ui;
         var ids = new java.util.HashSet<Integer>();
-        for (var layer : ui.layers()) if (layer instanceof Ui.Control control) ids.add(control.id());
+        for (var layer : ui.layers()) {
+            if (layer instanceof Ui.Control control) ids.add(control.id());
+            if (layer instanceof Ui.Choice choice) choice.options().forEach(option -> ids.add(option.id()));
+        }
         session.allowed = java.util.Set.copyOf(ids);
         session.action = action;
         var frame = ByteBuffer.allocate(ContentWire.MENU_TOKEN_BYTES + data.length);

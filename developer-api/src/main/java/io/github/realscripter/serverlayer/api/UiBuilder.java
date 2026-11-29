@@ -27,6 +27,33 @@ public final class UiBuilder {
         return layer(new Ui.Label(x, y, color.argb(), text));
     }
 
+    public UiBuilder textBlock(UiRect r, String text, UiColor color, Ui.Align align) {
+        return layer(new Ui.TextBlock(r.x(), r.y(), r.width(), r.height(), color.argb(), align, text));
+    }
+
+    public UiBuilder tooltip(UiRect r, String text) {
+        return layer(new Ui.Tooltip(r.x(), r.y(), r.width(), r.height(), text));
+    }
+
+    public UiBuilder borderedPanel(UiRect r, UiColor top, UiColor bottom, UiColor border) {
+        return layer(new Ui.Panel(r.x(), r.y(), r.width(), r.height(), top.argb(), bottom.argb(), border.argb()));
+    }
+
+    public UiBuilder sprite(UiRect r, UiTexture texture, int frames, int ticksPerFrame, boolean loop) {
+        return layer(new Ui.Sprite(texture.fit(r), frames, ticksPerFrame, loop));
+    }
+
+    public UiBuilder choice(UiRect r, java.util.List<Ui.Option> options, int selected, UiAction action) {
+        Objects.requireNonNull(action);
+        var choice = new Ui.Choice(r.x(), r.y(), r.width(), r.height(), options, selected);
+        var ids = new java.util.HashSet<Integer>();
+        for (Ui.Option option : choice.options())
+            if (!ids.add(option.id()) || actions.containsKey(option.id())) throw new IllegalArgumentException("Duplicate option ID");
+        layer(choice);
+        ids.forEach(id -> actions.put(id, action));
+        return this;
+    }
+
     public UiBuilder itemPreview(UiRect bounds, String itemId) {
         return layer(new Ui.ItemPreview(bounds.x(), bounds.y(), bounds.width(), bounds.height(), itemId));
     }

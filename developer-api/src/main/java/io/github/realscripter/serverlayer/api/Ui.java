@@ -13,13 +13,18 @@ public record Ui(String title, List<Layer> layers) {
         int pixels = 0;
         for (var layer : layers) {
             if (layer instanceof Image image) pixels += image.pixelWidth() * image.pixelHeight();
+            if (layer instanceof Sprite sprite) pixels += sprite.sheet().pixelWidth() * sprite.sheet().pixelHeight();
+            if (layer instanceof Choice choice) {
+                for (var option : choice.options())
+                    if (!ids.add(option.id())) throw new IllegalArgumentException("Duplicate control id: " + option.id());
+            }
             if (layer instanceof Control control && !ids.add(control.id()))
                 throw new IllegalArgumentException("Duplicate control id: " + control.id());
         }
         if (pixels > 24000) throw new IllegalArgumentException("UI texture budget exceeded");
     }
 
-    public sealed interface Layer permits Box, Label, Control, Image, Progress, Countdown, ItemPreview { }
+    public sealed interface Layer permits Box, Label, Control, Image, Progress, Countdown, ItemPreview, TextBlock, Tooltip, Panel, Sprite, Choice { }
 
     public sealed interface Control extends Layer permits Button, Checkbox {
         int id();
@@ -79,6 +84,52 @@ public record Ui(String title, List<Layer> layers) {
                 !modelId.matches("[a-z0-9_.-]+:[a-z0-9_-]+(?:/[a-z0-9_-]+)*")))
                 throw new IllegalArgumentException("Invalid item preview model");
         }
+    }
+
+    public enum Align { LEFT, CENTER, RIGHT }
+
+    public record TextBlock(int x, int y, int width, int height, int argb, Align align, String text) implements Layer {
+        public TextBlock { area(x, y, width, height); Objects.requireNonNull(align); Ui.text(text); }
+    }
+
+    public record Tooltip(int x, int y, int width, int height, String text) implements Layer {
+        public Tooltip { area(x, y, width, height); Ui.text(text); }
+    }
+
+    public record Panel(int x, int y, int width, int height, int topArgb, int bottomArgb, int borderArgb) implements Layer {
+        public Panel { area(x, y, width, height); }
+    }
+
+    /** Plays a horizontal sprite sheet from left to right. */
+    public record Sprite(Image sheet, int frames, int ticksPerFrame, boolean loop) implements Layer {
+        public Sprite {
+            Objects.requireNonNull(sheet);
+            if (sheet.width() == 0 || sheet.height() == 0 || frames < 2 || frames > 16 ||
+                sheet.pixelWidth() % frames != 0 || ticksPerFrame < 1 || ticksPerFrame > 200)
+                throw new IllegalArgumentException("Invalid sprite animation");
+        }
+    }
+
+    public record Option(int id, String label) {
+        public Option {
+            if (id < 0 || id > 65535) throw new IllegalArgumentException("Invalid option ID");
+            text(label);
+        }
+    }
+
+    /** A bounded selector. Each option has its own action ID. */
+    public record Choice(int x, int y, int width, int height, List<Option> options, int selected) implements Layer {
+        public Choice {
+            area(x, y, width, height);
+            options = List.copyOf(options);
+            if (options.size() < 2 || options.size() > 8 || selected < 0 || selected >= options.size())
+                throw new IllegalArgumentException("Invalid selector");
+        }
+    }
+
+    private static void area(int x, int y, int width, int height) {
+        bounds(x, y, width, height);
+        if (width == 0 || height == 0) throw new IllegalArgumentException("Empty area");
     }
 
     public record Image(int x, int y, int width, int height, int pixelWidth, int pixelHeight, int[] argb) implements Layer {

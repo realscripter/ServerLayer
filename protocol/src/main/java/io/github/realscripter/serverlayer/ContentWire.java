@@ -95,6 +95,46 @@ public final class ContentWire {
                         out.writeUTF(checkbox.text());
                         out.writeBoolean(checkbox.selected());
                     }
+                    case Ui.TextBlock block -> {
+                        out.writeByte(10);
+                        coords(out, block.x(), block.y(), block.width(), block.height());
+                        out.writeInt(block.argb());
+                        out.writeByte(block.align().ordinal());
+                        out.writeUTF(block.text());
+                    }
+                    case Ui.Tooltip tooltip -> {
+                        out.writeByte(11);
+                        coords(out, tooltip.x(), tooltip.y(), tooltip.width(), tooltip.height());
+                        out.writeUTF(tooltip.text());
+                    }
+                    case Ui.Panel panel -> {
+                        out.writeByte(12);
+                        coords(out, panel.x(), panel.y(), panel.width(), panel.height());
+                        out.writeInt(panel.topArgb());
+                        out.writeInt(panel.bottomArgb());
+                        out.writeInt(panel.borderArgb());
+                    }
+                    case Ui.Sprite sprite -> {
+                        out.writeByte(13);
+                        var sheet = sprite.sheet();
+                        coords(out, sheet.x(), sheet.y(), sheet.width(), sheet.height());
+                        out.writeByte(sheet.pixelWidth());
+                        out.writeByte(sheet.pixelHeight());
+                        for (int pixel : sheet.argb()) out.writeInt(pixel);
+                        out.writeByte(sprite.frames());
+                        out.writeByte(sprite.ticksPerFrame());
+                        out.writeBoolean(sprite.loop());
+                    }
+                    case Ui.Choice choice -> {
+                        out.writeByte(14);
+                        coords(out, choice.x(), choice.y(), choice.width(), choice.height());
+                        out.writeByte(choice.options().size());
+                        out.writeByte(choice.selected());
+                        for (var option : choice.options()) {
+                            out.writeShort(option.id());
+                            out.writeUTF(option.label());
+                        }
+                    }
                     case Ui.Button button -> {
                         out.writeByte(3);
                         coords(out, button.x(), button.y(), button.width(), button.height());
@@ -145,6 +185,29 @@ public final class ContentWire {
                     int selected = in.readUnsignedByte();
                     if (selected > 1) throw new IOException("Invalid checkbox state");
                     yield new Ui.Checkbox(x, y, width, id, label, selected == 1);
+                }
+                case 10 -> {
+                    int width = in.readUnsignedShort(), height = in.readUnsignedShort(), argb = in.readInt();
+                    int align = in.readUnsignedByte();
+                    if (align > 2) throw new IOException("Invalid text alignment");
+                    yield new Ui.TextBlock(x, y, width, height, argb, Ui.Align.values()[align], in.readUTF());
+                }
+                case 11 -> new Ui.Tooltip(x, y, in.readUnsignedShort(), in.readUnsignedShort(), in.readUTF());
+                case 12 -> new Ui.Panel(x, y, in.readUnsignedShort(), in.readUnsignedShort(), in.readInt(), in.readInt(), in.readInt());
+                case 13 -> {
+                    Ui.Image sheet = image(in, x, y);
+                    int frames = in.readUnsignedByte(), ticks = in.readUnsignedByte(), loop = in.readUnsignedByte();
+                    if (loop > 1) throw new IOException("Invalid sprite loop flag");
+                    yield new Ui.Sprite(sheet, frames, ticks, loop == 1);
+                }
+                case 14 -> {
+                    int width = in.readUnsignedShort(), height = in.readUnsignedShort();
+                    int choices = in.readUnsignedByte(), selected = in.readUnsignedByte();
+                    if (choices < 2 || choices > 8) throw new IOException("Invalid option count");
+                    var options = new ArrayList<Ui.Option>(choices);
+                    for (int choice = 0; choice < choices; choice++)
+                        options.add(new Ui.Option(in.readUnsignedShort(), in.readUTF()));
+                    yield new Ui.Choice(x, y, width, height, options, selected);
                 }
                 default -> throw new IOException("Unknown UI layer type");
             });

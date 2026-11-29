@@ -29,6 +29,9 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                 progressValues[index] = value;
         });
     }
+    private final java.util.Map<Ui.Choice, Integer> choiceStates = new java.util.HashMap<>();
+    private final java.util.Map<Ui.TextBlock, java.util.List<net.minecraft.util.FormattedCharSequence>> wrappedText = new java.util.HashMap<>();
+    private final java.util.function.BooleanSupplier reducedMotion;
     private final UUID handle;
     private final Runnable dismiss;
     private final java.util.Map<Integer, Boolean> checkboxStates = new java.util.HashMap<>();
@@ -39,11 +42,12 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final java.util.Map<Ui.ItemPreview, net.minecraft.world.item.ItemStack> itemPreviews = new java.util.HashMap<>();
     private final IdentityHashMap<Ui.Image, Identifier> textures = new IdentityHashMap<>();
 
-    CanvasScreen(Ui model, UUID handle, IntConsumer action, Runnable dismiss) {
+    CanvasScreen(Ui model, UUID handle, IntConsumer action, Runnable dismiss, java.util.function.BooleanSupplier reducedMotion) {
         super(Component.literal(model.title()));
         this.model = model;
         this.handle = handle;
         this.dismiss = dismiss;
+        this.reducedMotion = reducedMotion;
         java.util.Arrays.fill(progressValues, -1);
         this.action = action;
     }
@@ -53,8 +57,27 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     boolean matches(UUID expected) { return expected.equals(handle); }
 
     @Override protected void init() {
+        wrappedText.clear();
         for (var layer : model.layers()) {
             if (layer instanceof Ui.Image image && !textures.containsKey(image)) createTexture(image);
+            if (layer instanceof Ui.Sprite sprite && !textures.containsKey(sprite.sheet())) createTexture(sprite.sheet());
+            if (layer instanceof Ui.TextBlock block) {
+                int maxWidth = Math.max(1, x(block.x() + block.width()) - x(block.x()));
+                wrappedText.put(block, font.split(Component.literal(block.text()), maxWidth));
+            }
+            if (layer instanceof Ui.Choice choice && action != null) {
+                int left = x(choice.x()), top = y(choice.y());
+                int w = x(choice.x() + choice.width()) - left, h = y(choice.y() + choice.height()) - top;
+                if (w > 0 && h > 0) {
+                    int current = choiceStates.getOrDefault(choice, choice.selected());
+                    addRenderableWidget(Button.builder(choiceLabel(choice, current), button -> {
+                        int next = (choiceStates.getOrDefault(choice, choice.selected()) + 1) % choice.options().size();
+                        choiceStates.put(choice, next);
+                        button.setMessage(choiceLabel(choice, next));
+                        action.accept(choice.options().get(next).id());
+                    }).bounds(left, top, w, h).build());
+                }
+            }
             if (layer instanceof Ui.ItemPreview preview)
                 itemPreviews.computeIfAbsent(preview, this::createItemPreview);
             if (layer instanceof Ui.Checkbox checkbox && action != null) {
@@ -78,6 +101,26 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                         .bounds(x, y, w, h).build());
             }
         }
+    }
+
+    private static Component choiceLabel(Ui.Choice choice, int selected) {
+        return Component.literal(choice.options().get(selected).label() + "  ›");
+    }
+
+    private void drawImage(GuiGraphicsExtractor graphics, Ui.Image image, int frame, int frames) {
+        Identifier texture = textures.get(image);
+        if (texture == null || image.width() == 0 || image.height() == 0) return;
+        int px = x(image.x()), py = y(image.y());
+        int pw = x(image.x() + image.width()) - px, ph = y(image.y() + image.height()) - py;
+        if (pw < 1 || ph < 1) return;
+        int frameWidth = image.pixelWidth() / frames;
+        var matrix = graphics.pose();
+        matrix.pushMatrix();
+        matrix.translate(px, py);
+        matrix.scale((float) pw / frameWidth, (float) ph / image.pixelHeight());
+        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, frame * frameWidth, 0f,
+            frameWidth, image.pixelHeight(), image.pixelWidth(), image.pixelHeight());
+        matrix.popMatrix();
     }
 
     private net.minecraft.world.item.ItemStack createItemPreview(Ui.ItemPreview preview) {
@@ -127,19 +170,42 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                 case Ui.Box box -> graphics.fillGradient(x(box.x()), y(box.y()), x(box.x() + box.width()),
                     y(box.y() + box.height()), box.topArgb(), box.bottomArgb());
                 case Ui.Label label -> graphics.text(font, labelValues[index] == null ? label.text() : labelValues[index], x(label.x()), y(label.y()), label.argb());
-                case Ui.Image image -> {
-                    Identifier texture = textures.get(image);
-                    if (texture == null || image.width() == 0 || image.height() == 0) continue;
-                    int px = x(image.x()), py = y(image.y());
-                    int pw = x(image.x() + image.width()) - px, ph = y(image.y() + image.height()) - py;
-                    var matrix = graphics.pose();
-                    matrix.pushMatrix();
-                    matrix.translate(px, py);
-                    matrix.scale((float) pw / image.pixelWidth(), (float) ph / image.pixelHeight());
-                    graphics.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0f, 0f,
-                        image.pixelWidth(), image.pixelHeight(), image.pixelWidth(), image.pixelHeight());
-                    matrix.popMatrix();
+                case Ui.Image image -> drawImage(graphics, image, 0, 1);
+                case Ui.Sprite sprite -> {
+                    long frame = reducedMotion.getAsBoolean() ? 0 :
+                        (System.nanoTime() - openedAt) / (50_000_000L * sprite.ticksPerFrame());
+                    int visible = sprite.loop() ? (int) (frame % sprite.frames()) : (int) Math.min(frame, sprite.frames() - 1);
+                    drawImage(graphics, sprite.sheet(), visible, sprite.frames());
                 }
+                case Ui.TextBlock block -> {
+                    int left = x(block.x()), right = x(block.x() + block.width());
+                    int top = y(block.y()), bottom = y(block.y() + block.height());
+                    graphics.enableScissor(left, top, right, bottom);
+                    for (var line : wrappedText.getOrDefault(block, java.util.List.of())) {
+                        if (top + 9 > bottom) break;
+                        int textX = switch (block.align()) {
+                            case LEFT -> left;
+                            case CENTER -> (left + right - font.width(line)) / 2;
+                            case RIGHT -> right - font.width(line);
+                        };
+                        graphics.text(font, line, textX, top, block.argb());
+                        top += 10;
+                    }
+                    graphics.disableScissor();
+                }
+                case Ui.Tooltip tip -> {
+                    if (mx >= x(tip.x()) && mx < x(tip.x() + tip.width()) &&
+                        my >= y(tip.y()) && my < y(tip.y() + tip.height())) itemName = Component.literal(tip.text());
+                }
+                case Ui.Panel panel -> {
+                    int left = x(panel.x()), top = y(panel.y());
+                    int right = x(panel.x() + panel.width()), bottom = y(panel.y() + panel.height());
+                    if (right > left && bottom > top) {
+                        graphics.fillGradient(left, top, right, bottom, panel.topArgb(), panel.bottomArgb());
+                        graphics.outline(left, top, right - left, bottom - top, panel.borderArgb());
+                    }
+                }
+                case Ui.Choice choice -> { }
                 case Ui.Progress bar -> {
                     int left = x(bar.x()), top = y(bar.y());
                     int right = x(bar.x() + bar.width()), bottom = y(bar.y() + bar.height());

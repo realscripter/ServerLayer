@@ -518,7 +518,7 @@ final class ClientContent {
             UUID token = pendingToken;
             var canvas = new CanvasScreen(pendingUi, token, token == null ? null : id -> action(token, id), () -> {
                 if (token != null) send("dismiss/" + token);
-            });
+            }, this::reducedMotion);
             canvas.updateProgress(pendingProgress);
             pendingLabels.forEach(canvas::updateLabel);
             minecraft.gui.setScreen(canvas);
