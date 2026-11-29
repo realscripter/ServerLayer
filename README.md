@@ -19,3 +19,12 @@ Run `/serverlayer reload` after editing the pack or config. Use `/serverlayer lo
 ## Build
 
 Run `./gradlew build` with Java 25, or `gradlew.bat build` on Windows. The Fabric, Paper and API JARs are in their modules’ `build/libs/` folders. [Local testing](integration-tests/README.md) · [Roadmap](documentation/roadmap.md)
+
+## Licensing
+
+ServerLayer is source-available software with an openly licensed Developer API.
+
+- **Server owners** can use official releases for free on personal or commercial servers, monetize their servers, and keep private modifications. Share a link to the official downloads. Redistribution, unofficial releases, and bundling ServerLayer require written permission. [ServerLayer License v1.0](LICENSE)
+- **Developers** can create, modify, share, and sell independent plugins, extensions, integrations, and content packs. They can declare ServerLayer as a dependency. API code may be redistributed under MIT with its required notice. [Developer API MIT License](developer-api/LICENSE)
+
+Rights already granted under Apache 2.0 remain in effect for the material previously released under it. [Apache License 2.0](LICENSE-APACHE-2.0)

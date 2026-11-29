@@ -17,3 +17,23 @@ subprojects {
 }
 tasks.named('check') { dependsOn subprojects.collect { it.path + ':check' } }
 tasks.named('assemble') { dependsOn subprojects.collect { it.path + ':assemble' } }
+
+configure([project(':client-fabric'), project(':server-paper')]) {
+    tasks.named('jar', Jar) {
+        from(rootProject.file('LICENSE')) { into 'META-INF' }
+        from(rootProject.file('LICENSE-APACHE-2.0')) { into 'META-INF' }
+        from(rootProject.file('developer-api/LICENSE')) {
+            into 'META-INF'
+            rename { 'LICENSE-Developer-API' }
+        }
+        manifest.attributes('Bundle-License': 'LicenseRef-ServerLayer-1.0')
+    }
+}
+
+project(':developer-api') {
+    tasks.withType(Jar).configureEach {
+        from(project.file('LICENSE')) { into 'META-INF' }
+        from(rootProject.file('LICENSE-APACHE-2.0')) { into 'META-INF' }
+        manifest.attributes('Bundle-License': 'MIT')
+    }
+}
