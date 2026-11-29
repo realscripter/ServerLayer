@@ -30,7 +30,7 @@ final class ClientContent {
     private UUID pendingToken;
     private long lastAutomaticOpen, resumeUiAt, lastRefresh;
     private byte[] uiFrame;
-    private String hud = "";
+    private java.util.List<HudWire.Row> hud = java.util.List.of();
     private int uiOffset;
     private int offeredSize, offeredFlags;
     private UUID offer;
@@ -182,11 +182,22 @@ final class ClientContent {
                 Minecraft minecraft = Minecraft.getInstance();
                 if (hud.isEmpty() || minecraft.gui.screen() != null || !connected(minecraft)) return;
                 int right = graphics.guiWidth() - 9;
-                String label = minecraft.font.plainSubstrByWidth(hud, Math.max(1, right - 20));
-                int left = right - minecraft.font.width(label);
-                graphics.fill(left - 6, 8, right + 5, 25, 0xB5152129);
-                graphics.fill(left - 6, 8, left - 4, 25, 0xFF67D69E);
-                graphics.text(minecraft.font, label, left, 12, 0xFFE3FFEA);
+                int y = 8;
+                for (HudWire.Row row : hud) {
+                    if (y + 21 > graphics.guiHeight() / 2) break;
+                    String label = minecraft.font.plainSubstrByWidth(row.text(), Math.max(1, right - 20));
+                    int left = right - minecraft.font.width(label);
+                    int bottom = y + (row.progress() < 0 ? 17 : 21);
+                    graphics.fill(left - 6, y, right + 5, bottom, 0xB5152129);
+                    graphics.fill(left - 6, y, left - 4, bottom, 0xFF67D69E);
+                    graphics.text(minecraft.font, label, left, y + 4, 0xFFE3FFEA);
+                    if (row.progress() >= 0) {
+                        int end = left + (right - left + 2) * row.progress() / 1000;
+                        graphics.fill(left, bottom - 5, right + 2, bottom - 3, 0xFF42524D);
+                        if (end > left) graphics.fill(left, bottom - 5, end, bottom - 3, 0xFF67D69E);
+                    }
+                    y = bottom + 3;
+                }
             });
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
@@ -212,10 +223,9 @@ final class ClientContent {
             return;
         }
         if (path.equals("content/hud")) {
-            if (!allows(ContentWire.HUD) || bytes.length > 144) return;
-            String value = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-            if (value.length() <= 48 && value.codePoints().noneMatch(c -> Character.isISOControl(c) || c == 167))
-                hud = value;
+            if (!allows(ContentWire.HUD)) return;
+            try { hud = HudWire.decode(bytes); }
+            catch (IOException | IllegalArgumentException invalid) { }
             return;
         }
         if (path.equals("content/content")) {
@@ -268,7 +278,7 @@ final class ClientContent {
         consent = null;
         data = hash = uiFrame = null;
         uiOffset = 0;
-        hud = "";
+        hud = java.util.List.of();
         motionBlurUntil = 0;
         packedUi = pendingUi = null;
         pendingToken = null;

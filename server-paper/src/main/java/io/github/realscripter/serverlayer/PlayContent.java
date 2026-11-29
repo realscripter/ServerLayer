@@ -35,7 +35,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         long nextFeedback;
         long nextMusic;
         long nextBurst;
-        String hud = "";
+        final java.util.NavigableMap<Integer, HudWire.Row> hud = new java.util.TreeMap<>();
         boolean hudDirty;
         UUID token;
         java.util.Set<Integer> allowed = java.util.Set.of();
@@ -214,7 +214,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             if (session.confirmed && session.hudDirty) {
                 Player player = plugin.getServer().getPlayer(entry.getKey());
                 if (player == null) continue;
-                send(player, "serverlayer:hud", session.hud.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                send(player, "serverlayer:hud", HudWire.encode(java.util.List.copyOf(session.hud.values())));
                 session.hudDirty = false;
             }
         }
@@ -321,13 +321,17 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     }
 
     @Override public boolean show(UUID id, String text) {
+        return showRow(id, 0, text, -1);
+    }
+
+    @Override public boolean showRow(UUID id, int row, String text, int progress) {
         if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the HUD API on the main thread");
-        if (text.length() > 48 || text.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 167))
-            throw new IllegalArgumentException("Invalid HUD text");
+        if (row < 0 || row >= MAX_ROWS) throw new IllegalArgumentException("Invalid HUD row number");
+        var update = new HudWire.Row(text, progress);
         var session = sessions.get(id);
         if (session == null || !session.confirmed || !pack.allows(ContentWire.HUD)) return false;
-        session.hud = text;
-        session.hudDirty = true;
+        var previous = text.isEmpty() ? session.hud.remove(row) : session.hud.put(row, update);
+        session.hudDirty |= text.isEmpty() ? previous != null : !update.equals(previous);
         return true;
     }
 

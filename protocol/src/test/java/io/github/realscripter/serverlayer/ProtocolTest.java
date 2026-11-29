@@ -4,6 +4,13 @@ import java.util.Arrays;
 
 public final class ProtocolTest {
     public static void main(String[] args) throws java.io.IOException {
+        var hud = java.util.List.of(new HudWire.Row("Coins: 50", -1), new HudWire.Row("Quest", 450));
+        byte[] hudPacket = HudWire.encode(hud);
+        if (!HudWire.decode(hudPacket).equals(hud)) throw new AssertionError("HUD round trip failed");
+        try {
+            HudWire.decode(java.util.Arrays.copyOf(hudPacket, hudPacket.length - 1));
+            throw new AssertionError("Truncated HUD packet accepted");
+        } catch (java.io.IOException expected) { }
         var oldOffer = java.util.UUID.fromString("04ac43fa-130b-4999-81ea-e6775e9cc064");
         var currentOffer = java.util.UUID.fromString("e40af727-7cae-47a5-96f8-25063dd2cac6");
         if (!ContentWire.matchesOffer("loaded/" + currentOffer, "loaded/", currentOffer)

@@ -85,3 +85,10 @@ Under ServerLayer options, **Server content** lists the currently active package
 and its capabilities. **Withdraw permission** stops ServerLayer content for
 that connection, even if the server reloads its package. Rejoin to receive a
 new consent prompt. Minecraft's own server features continue to work.
+
+## HUD rows
+
+`ServerLayerHud.show(player, text)` still updates the original status row.
+Use `showRow(player, row, text, progress)` for up to five ordered rows per
+player (indices 0–4). Use -1 for text only or 0–1000 to show a progress bar.
+An empty string clears the row. HUD updates require the player's consent.
