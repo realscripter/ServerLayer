@@ -3,7 +3,7 @@ plugins {
 }
 allprojects {
     group = 'io.github.realscripter.serverlayer'
-    version = '0.3.5'
+    version = '0.3.6'
 }
 subprojects {
     apply plugin: 'java'

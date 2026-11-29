@@ -27,6 +27,10 @@ public final class UiBuilder {
         return layer(new Ui.Label(x, y, color.argb(), text));
     }
 
+    public UiBuilder itemPreview(UiRect bounds, String itemId) {
+        return layer(new Ui.ItemPreview(bounds.x(), bounds.y(), bounds.width(), bounds.height(), itemId));
+    }
+
     public UiBuilder image(UiRect bounds, UiTexture texture) { return layer(texture.fit(bounds)); }
 
     public UiBuilder button(UiRect r, int id, String text, UiAction action) {

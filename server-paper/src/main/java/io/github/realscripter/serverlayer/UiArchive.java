@@ -51,6 +51,10 @@ final class UiArchive {
                     check(p, 5);
                     layers.add(new Ui.Countdown(num(p,1), num(p,2), color(p[4]), num(p,3)));
                 }
+                case "item" -> {
+                    check(p, 6);
+                    layers.add(new Ui.ItemPreview(num(p,1), num(p,2), num(p,3), num(p,4), p[5]));
+                }
                 case "image" -> {
                     check(p, 6);
                     Ui.Image image = image(archive, p, 24000 - imagePixels);

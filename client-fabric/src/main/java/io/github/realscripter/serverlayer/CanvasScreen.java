@@ -18,6 +18,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final java.util.Map<Integer, String> countdownLabels = new java.util.HashMap<>();
     private long previousElapsed = -1;
     private final IntConsumer action;
+    private final java.util.Map<String, net.minecraft.world.item.ItemStack> itemPreviews = new java.util.HashMap<>();
     private final IdentityHashMap<Ui.Image, Identifier> textures = new IdentityHashMap<>();
 
     CanvasScreen(Ui model, IntConsumer action) {
@@ -29,6 +30,10 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     @Override protected void init() {
         for (var layer : model.layers()) {
             if (layer instanceof Ui.Image image && !textures.containsKey(image)) createTexture(image);
+            if (layer instanceof Ui.ItemPreview preview)
+                itemPreviews.computeIfAbsent(preview.itemId(), id ->
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(Identifier.parse(id))
+                        .map(net.minecraft.world.item.ItemStack::new).orElse(net.minecraft.world.item.ItemStack.EMPTY));
             if (layer instanceof Ui.Button button && action != null) {
                 int x = x(button.x()), y = y(button.y());
                 int w = x(button.x() + button.width()) - x;
@@ -99,6 +104,21 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                         return String.format(java.util.Locale.ROOT, "%02d:%02d", remaining / 60, remaining % 60);
                     });
                     graphics.text(font, label, x(timer.x()), y(timer.y()), timer.argb());
+                }
+                case Ui.ItemPreview preview -> {
+                    var stack = itemPreviews.get(preview.itemId());
+                    if (stack == null || stack.isEmpty()) continue;
+                    int left = x(preview.x()), top = y(preview.y());
+                    int w = x(preview.x() + preview.width()) - left;
+                    int h = y(preview.y() + preview.height()) - top;
+                    int size = Math.min(64, Math.min(w, h));
+                    if (size < 1) continue;
+                    var matrix = graphics.pose();
+                    matrix.pushMatrix();
+                    matrix.translate(left + (w - size) / 2, top + (h - size) / 2);
+                    matrix.scale(size / 16f, size / 16f);
+                    graphics.fakeItem(stack, 0, 0);
+                    matrix.popMatrix();
                 }
                 case Ui.Button button -> { }
             }

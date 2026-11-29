@@ -19,7 +19,7 @@ public record Ui(String title, List<Layer> layers) {
         if (pixels > 24000) throw new IllegalArgumentException("UI texture budget exceeded");
     }
 
-    public sealed interface Layer permits Box, Label, Button, Image, Progress, Countdown { }
+    public sealed interface Layer permits Box, Label, Button, Image, Progress, Countdown, ItemPreview { }
 
     public record Box(int x, int y, int width, int height, int topArgb, int bottomArgb) implements Layer {
         public Box { bounds(x, y, width, height); }
@@ -51,6 +51,14 @@ public record Ui(String title, List<Layer> layers) {
         public Countdown {
             bounds(x, y, 0, 0);
             if (seconds < 0 || seconds > 86400) throw new IllegalArgumentException("Invalid countdown");
+        }
+    }
+
+    public record ItemPreview(int x, int y, int width, int height, String itemId) implements Layer {
+        public ItemPreview {
+            bounds(x, y, width, height);
+            if (width == 0 || height == 0 || itemId.length() > 80 || !itemId.matches("minecraft:[a-z0-9_]+"))
+                throw new IllegalArgumentException("Invalid item preview");
         }
     }
 
