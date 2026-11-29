@@ -312,6 +312,13 @@ final class ClientContent {
         }
     }
 
+    void terminateSession() {
+        cancelDownload();
+        resetTransfer();
+        session = null;
+        lastAutomaticOpen = resumeUiAt = lastRefresh = 0;
+    }
+
     private void cancelDownload() {
         if (complete) return;
         if (data != null && hash != null) send("cancel/" + java.util.HexFormat.of().formatHex(hash));

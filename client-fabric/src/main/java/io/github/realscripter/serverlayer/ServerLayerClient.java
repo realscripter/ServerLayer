@@ -13,8 +13,27 @@ public final class ServerLayerClient implements ClientModInitializer {
     private static final AtomicReference<Connection> ACTIVE = new AtomicReference<>();
 
     private static ClientContent content;
+    private static net.minecraft.client.KeyMapping emergencyDisconnect;
+
+    public static boolean handleEmergencyKey(net.minecraft.client.Minecraft minecraft, net.minecraft.client.input.KeyEvent key) {
+        return emergencyDisconnect != null && emergencyDisconnect.matches(key)
+            && !(minecraft.gui.screen() instanceof net.minecraft.client.gui.screens.options.controls.KeyBindsScreen)
+            && disconnect(minecraft);
+    }
+
+    static boolean disconnect(net.minecraft.client.Minecraft minecraft) {
+        if (content == null || !content.connected(minecraft)) return false;
+        content.terminateSession();
+        ACTIVE.set(null);
+        minecraft.disconnectFromWorld(net.minecraft.network.chat.Component.literal("Disconnected from ServerLayer."));
+        return true;
+    }
 
     @Override public void onInitializeClient() {
+        emergencyDisconnect = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
+            new net.minecraft.client.KeyMapping("key.serverlayer.emergency_disconnect",
+                org.lwjgl.glfw.GLFW.GLFW_KEY_F9,
+                net.minecraft.client.KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, "controls"))));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
             ACTIVE.compareAndSet(listener.getConnection(), null));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

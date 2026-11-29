@@ -30,7 +30,7 @@ final class ProtectedControls {
             }
             int x = Math.max(4, width - 111);
             widgets.add(Button.builder(Component.literal("Disconnect"), button -> {
-                minecraft.disconnectFromWorld(Component.literal("Disconnected from ServerLayer."));
+                ServerLayerClient.disconnect(minecraft);
             }).bounds(x, height - 30, 101, 20).build());
             if (screen instanceof PauseScreen && content.canPlayMusic()) {
                 widgets.add(Button.builder(musicLabel(content), button -> {
