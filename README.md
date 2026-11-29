@@ -10,17 +10,17 @@ ServerLayer is a dependency for Minecraft projects. Its Paper plugin and Fabric 
 
 ## Add content
 
-Start with the [Developer Wiki](documentation/README.md).
+Start with the [Developer Wiki](https://github.com/realscripter/ServerLayer/wiki).
 
-- **Content JAR** adds a menu with text, images, animation, item previews, buttons, selectors and more. [Content JAR reference](documentation/ui.md)
-- **Paper plugin** controls menus, HUD, effects, music, particles and resource-pack items during play. [Paper API guide](documentation/paper-api.md)
+- **Content JAR** adds a menu with text, images, animation, item previews, buttons, selectors and more. [Content JAR reference](https://github.com/realscripter/ServerLayer/wiki/Content-JARs)
+- **Paper plugin** controls menus, HUD, effects, music, particles and resource-pack items during play. [Paper API guide](https://github.com/realscripter/ServerLayer/wiki/Paper-API)
 - **Player settings** show what the server requests before downloading. Players can skip, cancel or withdraw permission, and mute audio or disable effects from the pause menu.
 
 Run `/serverlayer reload` after editing the pack or config. Use `/serverlayer log` to see what loaded.
 
 ## Build
 
-Run `./gradlew build` with Java 25, or `gradlew.bat build` on Windows. The Fabric, Paper and API JARs are in their modules’ `build/libs/` folders. [Local testing](integration-tests/README.md) · [Roadmap](documentation/roadmap.md)
+Run `./gradlew build` with Java 25, or `gradlew.bat build` on Windows. The Fabric, Paper and API JARs are in their modules’ `build/libs/` folders. [Local testing](integration-tests/README.md) · [Roadmap](https://github.com/realscripter/ServerLayer/wiki/Roadmap)
 
 ## Licensing
 
