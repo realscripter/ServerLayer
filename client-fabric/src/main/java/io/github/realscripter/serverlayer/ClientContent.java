@@ -541,6 +541,7 @@ final class ClientContent {
         var lines = new java.util.ArrayList<String>();
         lines.add(String.format(Locale.ROOT, "Package downloaded: %.1f KB", offeredSize / 1000.0));
         lines.add(menusDisabled ? "Server menus (blocked locally)" : "Custom menus and images");
+        if (allows(ContentWire.OPEN_ON_JOIN) && !menusDisabled) lines.add("Can open a menu after the download");
         if (allows(ContentWire.HUD)) lines.add("On-screen HUD information");
         if (allows(ContentWire.CAMERA)) lines.add(reducedMotion ? "Camera effects (blocked locally)" : "Camera effects");
         if (allows(ContentWire.MUSIC)) lines.add(musicMuted ? "Server music (muted locally)" : "Background music");
@@ -694,6 +695,8 @@ final class ClientContent {
         private java.util.List<String> explanation() {
             var lines = new java.util.ArrayList<String>();
             lines.add(promptText("Adds menus, buttons and images.", "Voegt menu’s, knoppen en afbeeldingen toe."));
+            if ((offeredFlags & ContentWire.OPEN_ON_JOIN) != 0)
+                lines.add(promptText("Can open a menu after the download.", "Kan na de download zelf een menu openen."));
             if ((offeredFlags & ContentWire.HUD) != 0) lines.add(promptText("Shows information on your screen.", "Toont informatie op je scherm."));
             if ((offeredFlags & ContentWire.CAMERA) != 0) lines.add(promptText("Can play visual effects like blur.", "Kan je beeld tijdelijk vervagen."));
             if ((offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0) lines.add(promptText("Moves Disconnect to the bottom right.", "Verplaatst de knop Verbinding verbreken naar rechtsonder."));

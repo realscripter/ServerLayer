@@ -63,7 +63,7 @@ final class ProtectedControls {
         @Override protected void init() {
             int w = Math.min(200, width - 16);
             int x = (width - w) / 2;
-            int y = Math.max(72, height / 2 + 34);
+            int y = actionsY();
             permission = addRenderableWidget(Button.builder(permissionLabel(), button -> {
                 if (content.hasContentConsent()) {
                     content.revokeConsent();
@@ -86,6 +86,8 @@ final class ProtectedControls {
             if (!label.equals(permission.getMessage())) permission.setMessage(label);
         }
 
+        private int actionsY() { return Math.max(0, Math.min(height / 2 + 38, height - FOOTER - 46)); }
+
         private Component permissionLabel() {
             return Component.literal(content.hasContentConsent() ? "Withdraw permission" : "Request server content");
         }
@@ -93,12 +95,23 @@ final class ProtectedControls {
         @Override public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
                 int mouseX, int mouseY, float tick) {
             super.extractRenderState(graphics, mouseX, mouseY, tick);
-            int y = Math.max(6, height / 2 - 70);
-            graphics.centeredText(font, title, width / 2, y, 0xFFFFFFFF);
-            for (String line : content.activeContentDetails()) {
+            var lines = content.activeContentDetails();
+            int maxWidth = font.width(title);
+            for (String line : lines) maxWidth = Math.max(maxWidth, font.width(line));
+            int textHeight = (lines.size() + 1) * 11;
+            float scale = Math.min(1f, Math.min(Math.max(1, width - 12) / (float) maxWidth,
+                Math.max(1, actionsY() - 12) / (float) textHeight));
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate(width / 2f, Math.max(2f, (actionsY() - textHeight * scale) / 2f));
+            pose.scale(scale, scale);
+            graphics.centeredText(font, title, 0, 0, 0xFFFFFFFF);
+            int y = 11;
+            for (String line : lines) {
+                graphics.centeredText(font, line, 0, y, 0xFFE3EBEF);
                 y += 11;
-                graphics.centeredText(font, line, width / 2, y, 0xFFE3EBEF);
             }
+            pose.popMatrix();
         }
 
         @Override Screen closeTarget() { return parent; }
