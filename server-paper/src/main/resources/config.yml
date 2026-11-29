@@ -13,3 +13,4 @@ features:
   feedback: false
   music: false
   particles: false
+  positional-sound: false

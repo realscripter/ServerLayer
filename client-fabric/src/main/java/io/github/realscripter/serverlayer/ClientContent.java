@@ -440,6 +440,7 @@ final class ClientContent {
         if (allows(ContentWire.MUSIC)) lines.add(musicMuted ? "Server music (muted locally)" : "Background music");
         if (allows(ContentWire.FEEDBACK)) lines.add("Notices and notification sounds");
         if (allows(ContentWire.PARTICLES)) lines.add("Particles around your character");
+        if (allows(ContentWire.POSITIONAL_SOUND)) lines.add("Short sounds in the world");
         if (hideVanilla) lines.add("ServerLayer disconnect button");
         return lines;
     }
@@ -549,7 +550,7 @@ final class ClientContent {
 
         @Override protected void init() {
             int x = width / 2;
-            int y = height / 2 + 60;
+            int y = height / 2 + 65;
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
                 Component.literal("Accept download"), button -> acceptOffer()).bounds(x - 130, y, 126, 20).build());
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
@@ -576,7 +577,7 @@ final class ClientContent {
         @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
             super.extractRenderState(graphics, mouseX, mouseY, tick);
             int x = width / 2;
-            int y = height / 2 - 61;
+            int y = height / 2 - 69;
             graphics.centeredText(font, "Download server content?", x, y, 0xFFFFFFFF);
             graphics.centeredText(font, String.format(Locale.ROOT, "%.1f KB", offeredSize / 1000.0), x, y + 13, 0xFFD1D9E0);
             graphics.centeredText(font, "Adds menus, buttons and images in Minecraft.", x, y + 29, 0xFFE3EBEF);
@@ -592,6 +593,8 @@ final class ClientContent {
                 graphics.centeredText(font, "Can play music. You can mute it in Pause.", x, y + 89, 0xFFE3EBEF);
             if ((offeredFlags & ContentWire.PARTICLES) != 0)
                 graphics.centeredText(font, "Can show particles around your character.", x, y + 101, 0xFFE3EBEF);
+            if ((offeredFlags & ContentWire.POSITIONAL_SOUND) != 0)
+                graphics.centeredText(font, "Can play short sounds nearby.", x, y + 113, 0xFFE3EBEF);
         }
     }
 

@@ -33,6 +33,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         long nextOpen;
         long nextAction;
         long nextFeedback;
+        long nextSpatialCue;
         long nextMusic;
         long nextBurst;
         final java.util.NavigableMap<Integer, HudWire.Row> hud = new java.util.TreeMap<>();
@@ -335,6 +336,33 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         return true;
     }
 
+    @Override public boolean playSpatialCue(UUID id, org.bukkit.Location origin, SpatialCue cue, int volumePercent,
+                                            int pitchPercent) {
+        java.util.Objects.requireNonNull(origin);
+        java.util.Objects.requireNonNull(cue);
+        if (volumePercent < 1 || volumePercent > 100 || pitchPercent < 50 || pitchPercent > 150)
+            throw new IllegalArgumentException("Invalid sound volume or pitch");
+        if (!Double.isFinite(origin.getX()) || !Double.isFinite(origin.getY()) || !Double.isFinite(origin.getZ()))
+            throw new IllegalArgumentException("Invalid sound origin");
+        Player player = mediaPlayer(id, ContentWire.POSITIONAL_SOUND);
+        if (player == null || !player.getWorld().equals(origin.getWorld()) ||
+            player.getLocation().distanceSquared(origin) > 16 * 16) return false;
+        var session = sessions.get(id);
+        long now = System.nanoTime();
+        if (session.nextSpatialCue - now > 0) return false;
+        session.nextSpatialCue = now + 500_000_000L;
+        var sound = switch (cue) {
+            case DOOR_OPEN -> org.bukkit.Sound.BLOCK_WOODEN_DOOR_OPEN;
+            case DOOR_CLOSE -> org.bukkit.Sound.BLOCK_WOODEN_DOOR_CLOSE;
+            case MACHINE_CLICK -> org.bukkit.Sound.BLOCK_DISPENSER_DISPENSE;
+            case CHIME -> org.bukkit.Sound.BLOCK_AMETHYST_BLOCK_CHIME;
+            case SPLASH -> org.bukkit.Sound.ENTITY_GENERIC_SPLASH;
+            case PORTAL -> org.bukkit.Sound.BLOCK_PORTAL_TRIGGER;
+        };
+        player.playSound(origin, sound, org.bukkit.SoundCategory.BLOCKS, volumePercent / 100f, pitchPercent / 100f);
+        return true;
+    }
+
     private Player mediaPlayer(UUID id, int capability) {
         if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the media API on the main thread");
         Session session = sessions.get(id);
@@ -478,6 +506,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         if (config.getBoolean("features.feedback", false)) flags |= ContentWire.FEEDBACK;
         if (config.getBoolean("features.music", false)) flags |= ContentWire.MUSIC;
         if (config.getBoolean("features.particles", false)) flags |= ContentWire.PARTICLES;
+        if (config.getBoolean("features.positional-sound", false)) flags |= ContentWire.POSITIONAL_SOUND;
         var fingerprint = MessageDigest.getInstance("SHA-256");
         fingerprint.update((byte) flags);
         return new Pack(ui, bytes, fingerprint.digest(bytes), flags);

@@ -23,7 +23,9 @@ public final class ContentWire {
     public static final int FEEDBACK = 16;
     public static final int MUSIC = 32;
     public static final int PARTICLES = 64;
-    public static final int KNOWN_FLAGS = REPLACE_DISCONNECT | OPEN_ON_JOIN | HUD | CAMERA | FEEDBACK | MUSIC | PARTICLES;
+    public static final int POSITIONAL_SOUND = 128;
+    public static final int KNOWN_FLAGS = REPLACE_DISCONNECT | OPEN_ON_JOIN | HUD | CAMERA | FEEDBACK | MUSIC |
+        PARTICLES | POSITIONAL_SOUND;
 
     public static boolean musicId(String id) {
         return id.length() <= 96 && id.matches("(?:minecraft:music[.][a-z0-9_.]+|serverlayer:music/[a-z0-9_-]+)");
