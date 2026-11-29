@@ -108,9 +108,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             session.confirmed = false;
             session.sent = false;
             session.accepted = false;
-            session.token = null;
-            session.action = null;
-            session.allowed = java.util.Set.of();
+            clearMenu(session);
             transfers.remove(id);
             remember("Content consent withdrawn by " + game.getPlayer().getName());
         } else if (value.startsWith("accept/")) {
@@ -139,6 +137,13 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             remember("Client loaded " + pack.bytes.length + " bytes: " + player.getName());
             new io.github.realscripter.serverlayer.api.ServerLayerReadyEvent(player).callEvent();
             if (pack.allows(ContentWire.OPEN_ON_JOIN) && session.token == null) openPack(player);
+        } else if (value.startsWith("dismiss/")) {
+            Player player = game.getPlayer();
+            Session session = sessions.get(player.getUniqueId());
+            if (session == null || !session.confirmed || !ContentWire.matchesOffer(value, "dismiss/", session.token)) return;
+            UUID handle = session.token;
+            clearMenu(session);
+            new io.github.realscripter.serverlayer.api.ServerLayerMenuDismissedEvent(player, handle).callEvent();
         } else if (value.startsWith("action/") && value.length() <= 50) {
             String[] parts = value.split("/", -1);
             if (parts.length != 3 || parts[1].length() != 36 || !parts[2].matches("[0-9]{1,5}")) return;
@@ -375,13 +380,17 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         var session = sessions.get(id);
         Player player = plugin.getServer().getPlayer(id);
         if (session == null || !session.confirmed || player == null || !handle.equals(session.token)) return false;
-        session.token = null;
-        session.action = null;
-        session.allowed = java.util.Set.of();
+        clearMenu(session);
         var frame = ByteBuffer.allocate(16);
         ContentWire.putToken(frame, handle);
         send(player, "serverlayer:ui-close", frame.array());
         return true;
+    }
+
+    private static void clearMenu(Session session) {
+        session.token = null;
+        session.action = null;
+        session.allowed = java.util.Set.of();
     }
 
     private Pack prepare(org.bukkit.configuration.file.FileConfiguration config) throws Exception {
@@ -453,9 +462,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                     session.confirmed = false;
                     session.requested = false;
                     session.offer = null;
-                    session.token = null;
-                    session.action = null;
-                    session.allowed = java.util.Set.of();
+                    clearMenu(session);
                     Player player = plugin.getServer().getPlayer(id);
                     if (hadRequested && !session.revoked && player != null)
                         send(player, ContentWire.REFRESH, new byte[0]);

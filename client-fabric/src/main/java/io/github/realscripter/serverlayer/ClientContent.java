@@ -362,7 +362,9 @@ final class ClientContent {
         if (complete && (minecraft.gui.screen() == null || minecraft.gui.screen() instanceof CanvasScreen) && pendingUi != null) {
             if (System.nanoTime() - lastAutomaticOpen < 500_000_000L) { pendingUi = null; return; }
             UUID token = pendingToken;
-            minecraft.gui.setScreen(new CanvasScreen(pendingUi, token, token == null ? null : id -> action(token, id)));
+            minecraft.gui.setScreen(new CanvasScreen(pendingUi, token, token == null ? null : id -> action(token, id), () -> {
+                if (token != null) send("dismiss/" + token);
+            }));
             lastAutomaticOpen = System.nanoTime();
             pendingUi = null;
             pendingToken = null;
