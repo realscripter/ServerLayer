@@ -1,6 +1,0 @@
-title|ServerLayer demo
-box|150|140|700|720|F02B424E|F015222C
-image|620|270|165|310|badge.png
-text|210|265|FF8DDCF5|ServerLayer demo
-text|210|390|FFD9E3EA|This image comes from the server.
-button|210|530|290|110|1|Try button

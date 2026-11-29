@@ -3,3 +3,7 @@ build/
 run/
 .local/
 *.class
+
+# Local demos
+/demo-money/
+/examples/
