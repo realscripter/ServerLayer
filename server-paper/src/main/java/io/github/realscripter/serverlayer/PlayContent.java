@@ -351,15 +351,9 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         long now = System.nanoTime();
         if (session.nextSpatialCue - now > 0) return false;
         session.nextSpatialCue = now + 500_000_000L;
-        var sound = switch (cue) {
-            case DOOR_OPEN -> org.bukkit.Sound.BLOCK_WOODEN_DOOR_OPEN;
-            case DOOR_CLOSE -> org.bukkit.Sound.BLOCK_WOODEN_DOOR_CLOSE;
-            case MACHINE_CLICK -> org.bukkit.Sound.BLOCK_DISPENSER_DISPENSE;
-            case CHIME -> org.bukkit.Sound.BLOCK_AMETHYST_BLOCK_CHIME;
-            case SPLASH -> org.bukkit.Sound.ENTITY_GENERIC_SPLASH;
-            case PORTAL -> org.bukkit.Sound.BLOCK_PORTAL_TRIGGER;
-        };
-        player.playSound(origin, sound, org.bukkit.SoundCategory.BLOCKS, volumePercent / 100f, pitchPercent / 100f);
+        byte[] payload = ByteBuffer.allocate(27).put((byte) cue.ordinal()).put((byte) volumePercent)
+            .put((byte) pitchPercent).putDouble(origin.getX()).putDouble(origin.getY()).putDouble(origin.getZ()).array();
+        send(player, "serverlayer:spatial-sound", payload);
         return true;
     }
 
@@ -387,8 +381,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         }
         switch (cue) {
             case NONE -> { }
-            case SUCCESS -> player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.1f);
-            case NOTICE -> player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.0f);
+            case SUCCESS -> send(player, "serverlayer:notice-sound", new byte[]{0});
+            case NOTICE -> send(player, "serverlayer:notice-sound", new byte[]{1});
         }
         return true;
     }

@@ -43,6 +43,8 @@ final class ClientContent {
     private ServerMusicTrack music, outgoingMusic;
     private long nextMusic;
     private boolean musicMuted;
+    private final java.util.List<net.minecraft.client.resources.sounds.SoundInstance> shortSounds = new java.util.ArrayList<>();
+    private long nextShortSound;
     private boolean menusDisabled;
     private boolean reducedMotion;
 
@@ -75,12 +77,71 @@ final class ClientContent {
 
     void toggleMusicMute() {
         musicMuted = !musicMuted;
-        if (musicMuted) stopMusic();
+        if (musicMuted) stopAudio();
         savePreferences();
     }
 
     private void savePreferences() {
         new ClientPreferences(menusDisabled, reducedMotion, musicMuted).save();
+    }
+
+    private void stopAudio() {
+        stopMusic();
+        var manager = Minecraft.getInstance().getSoundManager();
+        shortSounds.forEach(manager::stop);
+        shortSounds.clear();
+    }
+
+    private void receiveShortSound(Minecraft minecraft, boolean positional, byte[] bytes) {
+        if (musicMuted || !allows(positional ? ContentWire.POSITIONAL_SOUND : ContentWire.FEEDBACK)
+            || bytes.length != (positional ? 27 : 1)) return;
+        long now = System.nanoTime();
+        if (nextShortSound - now > 0) return;
+        int cue = Byte.toUnsignedInt(bytes[0]);
+        String sound;
+        int volume = 60, pitch = 100;
+        double x = 0, y = 0, z = 0;
+        if (positional) {
+            sound = switch (cue) {
+                case 0 -> "block.wooden_door.open";
+                case 1 -> "block.wooden_door.close";
+                case 2 -> "block.dispenser.dispense";
+                case 3 -> "block.amethyst_block.chime";
+                case 4 -> "entity.generic.splash";
+                case 5 -> "block.portal.trigger";
+                default -> null;
+            };
+            var packet = ByteBuffer.wrap(bytes).position(1);
+            volume = Byte.toUnsignedInt(packet.get());
+            pitch = Byte.toUnsignedInt(packet.get());
+            x = packet.getDouble();
+            y = packet.getDouble();
+            z = packet.getDouble();
+            if (volume < 1 || volume > 100 || pitch < 50 || pitch > 150 ||
+                !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) ||
+                minecraft.player == null || minecraft.player.distanceToSqr(x, y, z) > 16 * 16) return;
+        } else {
+            sound = switch (cue) {
+                case 0 -> "entity.experience_orb.pickup";
+                case 1 -> "block.note_block.bell";
+                default -> null;
+            };
+            if (cue == 0) pitch = 110;
+        }
+        if (sound == null) return;
+        var manager = minecraft.getSoundManager();
+        shortSounds.removeIf(instance -> !manager.isActive(instance));
+        if (shortSounds.size() >= 8) return;
+        var instance = new net.minecraft.client.resources.sounds.SimpleSoundInstance(
+            Identifier.withDefaultNamespace(sound),
+            positional ? net.minecraft.sounds.SoundSource.BLOCKS : net.minecraft.sounds.SoundSource.PLAYERS,
+            volume / 100f, pitch / 100f, net.minecraft.util.RandomSource.create(), false, 0,
+            positional ? net.minecraft.client.resources.sounds.SoundInstance.Attenuation.LINEAR
+                       : net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE,
+            x, y, z, !positional);
+        manager.play(instance);
+        shortSounds.add(instance);
+        nextShortSound = now + 150_000_000L;
     }
 
     private void stopMusic() {
@@ -249,6 +310,11 @@ final class ClientContent {
                 minecraft.gui.setScreen(null);
             return;
         }
+        boolean positional = path.equals("content/spatial-sound");
+        if (positional || path.equals("content/notice-sound")) {
+            receiveShortSound(minecraft, positional, bytes);
+            return;
+        }
         if (path.equals("content/playlist")) {
             if (canPlayMusic()) receivePlaylist(minecraft, bytes);
             return;
@@ -317,8 +383,8 @@ final class ClientContent {
     void pauseOpened() { pendingUi = null; pendingToken = null; pendingProgress.clear(); pendingLabels.clear(); resumeUiAt = System.nanoTime() + 10_000_000_000L; }
 
     private void resetTransfer() {
-        stopMusic();
-        nextMusic = 0;
+        stopAudio();
+        nextMusic = nextShortSound = 0;
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
         offer = null;
@@ -590,7 +656,7 @@ final class ClientContent {
             if ((offeredFlags & ContentWire.FEEDBACK) != 0)
                 graphics.centeredText(font, "Can show notices and play notification sounds.", x, y + 77, 0xFFE3EBEF);
             if ((offeredFlags & ContentWire.MUSIC) != 0)
-                graphics.centeredText(font, "Can play music. You can mute it in Pause.", x, y + 89, 0xFFE3EBEF);
+                graphics.centeredText(font, "Can play music. Mute it in ServerLayer options.", x, y + 89, 0xFFE3EBEF);
             if ((offeredFlags & ContentWire.PARTICLES) != 0)
                 graphics.centeredText(font, "Can show particles around your character.", x, y + 101, 0xFFE3EBEF);
             if ((offeredFlags & ContentWire.POSITIONAL_SOUND) != 0)

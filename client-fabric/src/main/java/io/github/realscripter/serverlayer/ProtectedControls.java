@@ -46,7 +46,7 @@ final class ProtectedControls {
     }
 
     private static Component musicLabel(ClientContent content) {
-        return Component.literal(content.musicMuted() ? "Allow server music" : "Mute server music");
+        return Component.literal(content.musicMuted() ? "Allow ServerLayer audio" : "Mute ServerLayer audio");
     }
 
     private static final class ContentOverview extends ProtectedScreen {
