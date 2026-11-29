@@ -14,6 +14,14 @@ import net.minecraft.resources.Identifier;
 
 final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final Ui model;
+    private final int[] progressValues = new int[128];
+
+    void updateProgress(java.util.Map<Integer, Integer> updates) {
+        updates.forEach((index, value) -> {
+            if (index < model.layers().size() && model.layers().get(index) instanceof Ui.Progress)
+                progressValues[index] = value;
+        });
+    }
     private final UUID handle;
     private final Runnable dismiss;
     private final java.util.Map<Integer, Boolean> checkboxStates = new java.util.HashMap<>();
@@ -29,6 +37,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
         this.model = model;
         this.handle = handle;
         this.dismiss = dismiss;
+        java.util.Arrays.fill(progressValues, -1);
         this.action = action;
     }
 
@@ -96,8 +105,8 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
         int contentHeight = Math.max(0, height - ProtectedControls.FOOTER);
         Component itemName = null;
         graphics.enableScissor(0, 0, width, contentHeight);
-        for (var layer : model.layers()) {
-            switch (layer) {
+        for (int index = 0; index < model.layers().size(); index++) {
+            switch (model.layers().get(index)) {
                 case Ui.Box box -> graphics.fillGradient(x(box.x()), y(box.y()), x(box.x() + box.width()),
                     y(box.y() + box.height()), box.topArgb(), box.bottomArgb());
                 case Ui.Label label -> graphics.text(font, label.text(), x(label.x()), y(label.y()), label.argb());
@@ -118,7 +127,8 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                     int left = x(bar.x()), top = y(bar.y());
                     int right = x(bar.x() + bar.width()), bottom = y(bar.y() + bar.height());
                     graphics.fill(left, top, right, bottom, bar.trackArgb());
-                    int fill = ((right - left) * bar.value() + 500) / 1000;
+                    int value = progressValues[index] < 0 ? bar.value() : progressValues[index];
+                    int fill = ((right - left) * value + 500) / 1000;
                     if (fill > 0) graphics.fill(left, top, left + fill, bottom, bar.fillArgb());
                 }
                 case Ui.Countdown timer -> {

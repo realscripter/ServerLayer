@@ -17,6 +17,9 @@ public interface ServerLayerUi {
     /** Closes the matching canvas. A stale handle is ignored. */
     boolean close(UUID player, UUID handle);
 
+    /** Updates one progress layer of a tracked menu. Layer indices follow the original canvas order. */
+    boolean updateProgress(UUID player, UUID handle, int layerIndex, int thousandths);
+
     default Optional<UUID> openTracked(UUID player, UiScreen screen) {
         return openTracked(player, screen.canvas(), id -> screen.dispatch(player, id));
     }

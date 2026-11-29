@@ -30,6 +30,7 @@ final class ClientContent {
     private Ui packedUi;
     private Ui pendingUi;
     private UUID pendingToken;
+    private final java.util.Map<Integer, Integer> pendingProgress = new java.util.HashMap<>();
     private long lastAutomaticOpen, resumeUiAt, lastRefresh;
     private byte[] uiFrame;
     private java.util.List<HudWire.Row> hud = java.util.List.of();
@@ -54,6 +55,7 @@ final class ClientContent {
         uiOffset = 0;
         pendingUi = null;
         pendingToken = null;
+        pendingProgress.clear();
     }
 
     void toggleReducedMotion() {
@@ -206,12 +208,29 @@ final class ClientContent {
 
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
         if (consentRevoked || session != connection || !connected(minecraft)) return;
+        if (path.equals("content/ui-progress")) {
+            if (bytes.length < 19 || bytes.length > 400 || (bytes.length - 16) % 3 != 0) return;
+            var packet = ByteBuffer.wrap(bytes);
+            UUID handle = ContentWire.readToken(packet);
+            CanvasScreen canvas = minecraft.gui.screen() instanceof CanvasScreen current && current.matches(handle) ? current : null;
+            if (canvas == null && !handle.equals(pendingToken)) return;
+            var updates = new java.util.HashMap<Integer, Integer>();
+            while (packet.hasRemaining()) {
+                int index = Byte.toUnsignedInt(packet.get());
+                int value = Short.toUnsignedInt(packet.getShort());
+                if (index >= 128 || value > 1000 || updates.put(index, value) != null) return;
+            }
+            if (canvas != null) canvas.updateProgress(updates);
+            else pendingProgress.putAll(updates);
+            return;
+        }
         if (path.equals("content/ui-close")) {
             if (bytes.length != 16) return;
             UUID handle = ContentWire.readToken(ByteBuffer.wrap(bytes));
             if (handle.equals(pendingToken)) {
                 pendingUi = null;
                 pendingToken = null;
+                pendingProgress.clear();
             }
             if (minecraft.gui.screen() instanceof CanvasScreen canvas && canvas.matches(handle))
                 minecraft.gui.setScreen(null);
@@ -280,7 +299,7 @@ final class ClientContent {
     }
 
     boolean hideVanilla() { return hideVanilla; }
-    void pauseOpened() { pendingUi = null; pendingToken = null; resumeUiAt = System.nanoTime() + 10_000_000_000L; }
+    void pauseOpened() { pendingUi = null; pendingToken = null; pendingProgress.clear(); resumeUiAt = System.nanoTime() + 10_000_000_000L; }
 
     private void resetTransfer() {
         stopMusic();
@@ -295,6 +314,7 @@ final class ClientContent {
         motionBlurUntil = 0;
         packedUi = pendingUi = null;
         pendingToken = null;
+        pendingProgress.clear();
         received = waitTicks = 0;
         lastChunkAt = 0;
         loading = null;
@@ -370,12 +390,15 @@ final class ClientContent {
         if (complete && (minecraft.gui.screen() == null || minecraft.gui.screen() instanceof CanvasScreen) && pendingUi != null) {
             if (System.nanoTime() - lastAutomaticOpen < 500_000_000L) { pendingUi = null; return; }
             UUID token = pendingToken;
-            minecraft.gui.setScreen(new CanvasScreen(pendingUi, token, token == null ? null : id -> action(token, id), () -> {
+            var canvas = new CanvasScreen(pendingUi, token, token == null ? null : id -> action(token, id), () -> {
                 if (token != null) send("dismiss/" + token);
-            }));
+            });
+            canvas.updateProgress(pendingProgress);
+            minecraft.gui.setScreen(canvas);
             lastAutomaticOpen = System.nanoTime();
             pendingUi = null;
             pendingToken = null;
+            pendingProgress.clear();
         }
     }
 
@@ -471,6 +494,7 @@ final class ClientContent {
             byte[] body = new byte[packet.remaining()];
             packet.get(body);
             pendingUi = body.length == 0 ? packedUi : ContentWire.decode(body);
+            pendingProgress.clear();
             pendingToken = token;
         } catch (IOException | IllegalArgumentException ignored) { }
     }

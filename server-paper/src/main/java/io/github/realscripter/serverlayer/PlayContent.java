@@ -38,6 +38,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         final java.util.NavigableMap<Integer, HudWire.Row> hud = new java.util.TreeMap<>();
         boolean hudDirty;
         UUID token;
+        Ui menu;
+        final Map<Integer, Integer> progressUpdates = new HashMap<>();
         java.util.Set<Integer> allowed = java.util.Set.of();
         IntConsumer action;
     }
@@ -216,6 +218,16 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         if (!approvals.isEmpty()) approvals.values().removeIf(expires -> expires - now <= 0);
         for (var entry : sessions.entrySet()) {
             Session session = entry.getValue();
+            if (session.confirmed && !session.progressUpdates.isEmpty()) {
+                Player player = plugin.getServer().getPlayer(entry.getKey());
+                if (player != null) {
+                    var update = ByteBuffer.allocate(16 + session.progressUpdates.size() * 3);
+                    ContentWire.putToken(update, session.token);
+                    session.progressUpdates.forEach((index, value) -> update.put((byte) (int) index).putShort((short) (int) value));
+                    send(player, "serverlayer:ui-progress", update.array());
+                    session.progressUpdates.clear();
+                }
+            }
             if (session.confirmed && session.hudDirty) {
                 Player player = plugin.getServer().getPlayer(entry.getKey());
                 if (player == null) continue;
@@ -363,7 +375,9 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         byte[] data = ui == pack.ui ? new byte[0] : ContentWire.encode(ui);
         if (data.length > 24_000) throw new IllegalArgumentException("Interactive canvas exceeds 24 KB");
         session.nextOpen = now + 500_000_000L;
+        clearMenu(session);
         session.token = UUID.randomUUID();
+        session.menu = ui;
         var ids = new java.util.HashSet<Integer>();
         for (var layer : ui.layers()) if (layer instanceof Ui.Control control) ids.add(control.id());
         session.allowed = java.util.Set.copyOf(ids);
@@ -387,8 +401,22 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         return true;
     }
 
+    @Override public boolean updateProgress(UUID id, UUID handle, int layerIndex, int thousandths) {
+        java.util.Objects.requireNonNull(handle);
+        if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the UI API on the main thread");
+        if (thousandths < 0 || thousandths > 1000) throw new IllegalArgumentException("Invalid progress value");
+        Session session = sessions.get(id);
+        if (session == null || !session.confirmed || !handle.equals(session.token) || session.menu == null
+            || layerIndex < 0 || layerIndex >= session.menu.layers().size()
+            || !(session.menu.layers().get(layerIndex) instanceof Ui.Progress)) return false;
+        session.progressUpdates.put(layerIndex, thousandths);
+        return true;
+    }
+
     private static void clearMenu(Session session) {
         session.token = null;
+        session.menu = null;
+        session.progressUpdates.clear();
         session.action = null;
         session.allowed = java.util.Set.of();
     }
