@@ -652,15 +652,35 @@ final class ClientContent {
     }
 
     private final class ConsentScreen extends net.minecraft.client.gui.screens.Screen {
+        private final java.util.List<String> lines = explanation();
+        private final String size = String.format(Locale.ROOT, "%.1f KB", offeredSize / 1000.0);
+
         ConsentScreen() { super(Component.literal("Server content")); }
 
         @Override protected void init() {
-            int x = width / 2;
-            int y = height / 2 + 65;
+            int buttonWidth = Math.max(1, Math.min(126, (width - 24) / 2));
+            int middle = width / 2;
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
-                Component.literal("Accept download"), button -> acceptOffer()).bounds(x - 130, y, 126, 20).build());
+                Component.literal("Accept download"), button -> acceptOffer())
+                .bounds(middle - buttonWidth - 4, buttonsY(), buttonWidth, 20).build());
             addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
-                Component.literal("Skip"), button -> onClose()).bounds(x + 4, y, 126, 20).build());
+                Component.literal("Skip"), button -> onClose())
+                .bounds(middle + 4, buttonsY(), buttonWidth, 20).build());
+        }
+
+        private int buttonsY() { return Math.max(0, Math.min(height - 24, height / 2 + 58)); }
+
+        private java.util.List<String> explanation() {
+            var lines = new java.util.ArrayList<String>();
+            lines.add("Adds menus, buttons and images.");
+            if ((offeredFlags & ContentWire.HUD) != 0) lines.add("Shows information on your screen.");
+            if ((offeredFlags & ContentWire.CAMERA) != 0) lines.add("Can play visual effects like blur.");
+            if ((offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0) lines.add("Moves Disconnect to the bottom right.");
+            if ((offeredFlags & ContentWire.FEEDBACK) != 0) lines.add("Shows notices and plays alerts.");
+            if ((offeredFlags & ContentWire.MUSIC) != 0) lines.add("Can play background music.");
+            if ((offeredFlags & ContentWire.PARTICLES) != 0) lines.add("Shows particles around your player.");
+            if ((offeredFlags & ContentWire.POSITIONAL_SOUND) != 0) lines.add("Can play short sounds nearby.");
+            return lines;
         }
 
         private void acceptOffer() {
@@ -682,25 +702,24 @@ final class ClientContent {
 
         @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
             super.extractRenderState(graphics, mouseX, mouseY, tick);
-            int x = width / 2;
-            int y = height / 2 - 69;
-            graphics.centeredText(font, "Download server content?", x, y, 0xFFFFFFFF);
-            graphics.centeredText(font, String.format(Locale.ROOT, "%.1f KB", offeredSize / 1000.0), x, y + 13, 0xFFD1D9E0);
-            graphics.centeredText(font, "Adds menus, buttons and images in Minecraft.", x, y + 29, 0xFFE3EBEF);
-            if ((offeredFlags & ContentWire.HUD) != 0)
-                graphics.centeredText(font, "Can show information on your screen.", x, y + 41, 0xFFE3EBEF);
-            if ((offeredFlags & ContentWire.CAMERA) != 0)
-                graphics.centeredText(font, "Can play short visual effects, like blur.", x, y + 53, 0xFFE3EBEF);
-            if ((offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0)
-                graphics.centeredText(font, "Moves Disconnect to the bottom right.", x, y + 65, 0xFFE3EBEF);
-            if ((offeredFlags & ContentWire.FEEDBACK) != 0)
-                graphics.centeredText(font, "Can show notices and play notification sounds.", x, y + 77, 0xFFE3EBEF);
-            if ((offeredFlags & ContentWire.MUSIC) != 0)
-                graphics.centeredText(font, "Can play music. Mute it in ServerLayer options.", x, y + 89, 0xFFE3EBEF);
-            if ((offeredFlags & ContentWire.PARTICLES) != 0)
-                graphics.centeredText(font, "Can show particles around your character.", x, y + 101, 0xFFE3EBEF);
-            if ((offeredFlags & ContentWire.POSITIONAL_SOUND) != 0)
-                graphics.centeredText(font, "Can play short sounds nearby.", x, y + 113, 0xFFE3EBEF);
+            String heading = "Download server content?";
+            int textWidth = Math.max(font.width(heading), font.width(size));
+            for (String line : lines) textWidth = Math.max(textWidth, font.width(line));
+            int textHeight = 26 + lines.size() * 11;
+            float scale = Math.min(1f, Math.min(Math.max(1, width - 12) / (float) textWidth,
+                Math.max(1, buttonsY() - 12) / (float) textHeight));
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate(width / 2f, Math.max(2f, (buttonsY() - textHeight * scale) / 2f));
+            pose.scale(scale, scale);
+            graphics.centeredText(font, heading, 0, 0, 0xFFFFFFFF);
+            graphics.centeredText(font, size, 0, 12, 0xFFD1D9E0);
+            int y = 26;
+            for (String line : lines) {
+                graphics.centeredText(font, line, 0, y, 0xFFE3EBEF);
+                y += 11;
+            }
+            pose.popMatrix();
         }
     }
 
