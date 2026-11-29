@@ -345,12 +345,16 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     }
 
     @Override public boolean open(UUID id, Ui ui, IntConsumer action) {
+        return openTracked(id, ui, action).isPresent();
+    }
+
+    @Override public java.util.Optional<UUID> openTracked(UUID id, Ui ui, IntConsumer action) {
         java.util.Objects.requireNonNull(action);
         if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the UI API on the main thread");
         var session = sessions.get(id);
         Player player = plugin.getServer().getPlayer(id);
         long now = System.nanoTime();
-        if (session == null || !session.confirmed || player == null || session.nextOpen - now > 0) return false;
+        if (session == null || !session.confirmed || player == null || session.nextOpen - now > 0) return java.util.Optional.empty();
         byte[] data = ui == pack.ui ? new byte[0] : ContentWire.encode(ui);
         if (data.length > 24_000) throw new IllegalArgumentException("Interactive canvas exceeds 24 KB");
         session.nextOpen = now + 500_000_000L;
@@ -362,6 +366,21 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         var frame = ByteBuffer.allocate(16 + data.length);
         ContentWire.putToken(frame, session.token);
         send(player, ContentWire.UI, frame.put(data).array());
+        return java.util.Optional.of(session.token);
+    }
+
+    @Override public boolean close(UUID id, UUID handle) {
+        java.util.Objects.requireNonNull(handle);
+        if (!plugin.getServer().isPrimaryThread()) throw new IllegalStateException("Call the UI API on the main thread");
+        var session = sessions.get(id);
+        Player player = plugin.getServer().getPlayer(id);
+        if (session == null || !session.confirmed || player == null || !handle.equals(session.token)) return false;
+        session.token = null;
+        session.action = null;
+        session.allowed = java.util.Set.of();
+        var frame = ByteBuffer.allocate(16);
+        ContentWire.putToken(frame, handle);
+        send(player, "serverlayer:ui-close", frame.array());
         return true;
     }
 

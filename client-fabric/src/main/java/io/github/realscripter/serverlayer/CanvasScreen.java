@@ -14,6 +14,7 @@ import net.minecraft.resources.Identifier;
 
 final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final Ui model;
+    private final UUID handle;
     private final java.util.Map<Integer, Boolean> checkboxStates = new java.util.HashMap<>();
     private final long openedAt = System.nanoTime();
     private final java.util.Map<Integer, String> countdownLabels = new java.util.HashMap<>();
@@ -22,11 +23,14 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final java.util.Map<String, net.minecraft.world.item.ItemStack> itemPreviews = new java.util.HashMap<>();
     private final IdentityHashMap<Ui.Image, Identifier> textures = new IdentityHashMap<>();
 
-    CanvasScreen(Ui model, IntConsumer action) {
+    CanvasScreen(Ui model, UUID handle, IntConsumer action) {
         super(Component.literal(model.title()));
         this.model = model;
+        this.handle = handle;
         this.action = action;
     }
+
+    boolean matches(UUID expected) { return expected.equals(handle); }
 
     @Override protected void init() {
         for (var layer : model.layers()) {

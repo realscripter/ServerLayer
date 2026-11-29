@@ -204,6 +204,17 @@ final class ClientContent {
 
     void receive(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
         if (consentRevoked || session != connection || !connected(minecraft)) return;
+        if (path.equals("content/ui-close")) {
+            if (bytes.length != 16) return;
+            UUID handle = ContentWire.readToken(ByteBuffer.wrap(bytes));
+            if (handle.equals(pendingToken)) {
+                pendingUi = null;
+                pendingToken = null;
+            }
+            if (minecraft.gui.screen() instanceof CanvasScreen canvas && canvas.matches(handle))
+                minecraft.gui.setScreen(null);
+            return;
+        }
         if (path.equals("content/playlist")) {
             if (canPlayMusic()) receivePlaylist(minecraft, bytes);
             return;
@@ -351,7 +362,7 @@ final class ClientContent {
         if (complete && (minecraft.gui.screen() == null || minecraft.gui.screen() instanceof CanvasScreen) && pendingUi != null) {
             if (System.nanoTime() - lastAutomaticOpen < 500_000_000L) { pendingUi = null; return; }
             UUID token = pendingToken;
-            minecraft.gui.setScreen(new CanvasScreen(pendingUi, token == null ? null : id -> action(token, id)));
+            minecraft.gui.setScreen(new CanvasScreen(pendingUi, token, token == null ? null : id -> action(token, id)));
             lastAutomaticOpen = System.nanoTime();
             pendingUi = null;
             pendingToken = null;

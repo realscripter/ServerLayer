@@ -1,5 +1,6 @@
 package io.github.realscripter.serverlayer.api;
 
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 
@@ -9,6 +10,16 @@ public interface ServerLayerUi {
 
     /** Opens or updates the player's canvas. The callback receives only IDs declared by this canvas. */
     boolean open(UUID player, Ui ui, IntConsumer action);
+
+    /** Opens a canvas and returns the handle required to close that specific instance later. */
+    Optional<UUID> openTracked(UUID player, Ui ui, IntConsumer action);
+
+    /** Closes the matching canvas. A stale handle is ignored. */
+    boolean close(UUID player, UUID handle);
+
+    default Optional<UUID> openTracked(UUID player, UiScreen screen) {
+        return openTracked(player, screen.canvas(), id -> screen.dispatch(player, id));
+    }
 
     default boolean open(UUID player, UiScreen screen) {
         return open(player, screen.canvas(), id -> screen.dispatch(player, id));
