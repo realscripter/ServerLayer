@@ -766,7 +766,7 @@ final class ClientContent {
         }
         int bar = Math.min(200, Math.max(24, width - 32));
         int x = (width - bar) / 2;
-        int filled = total == 0 ? 0 : (int) ((long) bar * received * (fullPackage ? 80 : 100) / total / 100);
+        int filled = total == 0 ? 0 : (int) ((long) bar * received / total);
         graphics.centeredText(font, promptText("Downloading server content", "Serverinhoud downloaden"), width / 2, y - 12, 0xFFFFFFFF);
         graphics.fill(x, y, x + bar, y + 3, 0xFF343434);
         graphics.fill(x, y, x + filled, y + 3, 0xFFB0E3F3);
