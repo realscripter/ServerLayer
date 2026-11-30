@@ -23,7 +23,7 @@ abstract class ServerLayerLoadingOverlayMixin {
         var font = Minecraft.getInstance().font;
         int middle = graphics.guiWidth() / 2;
         int centerY = graphics.guiHeight() / 2;
-        float progress = Math.clamp(reload.getActualProgress(), 0.0f, 1.0f);
+        float progress = 0.8f + 0.2f * Math.clamp(reload.getActualProgress(), 0.0f, 1.0f);
         graphics.centeredText(font, net.minecraft.network.chat.Component.literal(
             ServerLayerClient.loadingText("Preparing server content…", "Serverinhoud voorbereiden…")),
             middle, centerY - 16, 0xFFFFFFFF);
