@@ -15,9 +15,8 @@ abstract class ServerLayerLoadingOverlayMixin {
     private void serverlayer$showContentLoading(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
                                                  float tick, CallbackInfo callback) {
         if (!ServerLayerClient.installingServerContent()) return;
-        // The vanilla overlay already extracts the screen background and blur.
-        // Add only a translucent tint, as a second blur in the same frame crashes Minecraft.
-        graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0x990A101C);
+        // Cover the vanilla reload artwork without invoking a second blur pass.
+        graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0xFF101722);
         var font = Minecraft.getInstance().font;
         int middle = graphics.guiWidth() / 2;
         int centerY = graphics.guiHeight() / 2;
