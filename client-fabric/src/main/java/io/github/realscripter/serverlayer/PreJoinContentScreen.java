@@ -35,7 +35,16 @@ final class PreJoinContentScreen extends Screen {
 
     private int choiceY() { return Math.max(0, Math.min(height - 46, height / 2 + 38)); }
 
-    @Override public void onClose() { connection.disconnect(Component.translatable("menu.disconnect")); }
+    @Override public void tick() {
+        // This screen replaces ConnectScreen, which normally pumps the configuration connection.
+        if (connection.isConnected()) connection.tick();
+        else connection.handleDisconnection();
+    }
+
+    @Override public void onClose() {
+        connection.disconnect(Component.translatable("connect.aborted"));
+        connection.handleDisconnection();
+    }
 
     @Override public boolean shouldCloseOnEsc() { return false; }
 

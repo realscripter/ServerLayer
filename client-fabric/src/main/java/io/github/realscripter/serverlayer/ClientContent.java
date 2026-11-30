@@ -643,15 +643,22 @@ final class ClientContent {
     }
 
     void drawProgress(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int width, int y) {
+        int total = data == null ? 0 : data.length;
+        if (complete) {
+            String status = total > 0
+                ? promptText("Server content loaded. Joining…", "Serverinhoud geladen. Verbinden…")
+                : promptText("Continuing without server content…", "Verbinden zonder serverinhoud…");
+            graphics.centeredText(font, status, width / 2, y, 0xFFFFFFFF);
+            return;
+        }
         int bar = Math.min(200, Math.max(24, width - 32));
         int x = (width - bar) / 2;
-        int total = data == null ? 0 : data.length;
         int filled = total == 0 ? 0 : (int) ((long) bar * received / total);
-        graphics.centeredText(font, complete && total > 0 ? promptText("Server content loaded", "Serverinhoud geladen") : promptText("Loading server content", "Serverinhoud laden"), width / 2, y - 12, 0xFFFFFFFF);
+        graphics.centeredText(font, promptText("Loading server content", "Serverinhoud laden"), width / 2, y - 12, 0xFFFFFFFF);
         graphics.fill(x, y, x + bar, y + 3, 0xFF343434);
         graphics.fill(x, y, x + filled, y + 3, 0xFFB0E3F3);
-        String progress = total == 0 ? promptText("Requesting server content...", "Serverinhoud opvragen…") :
-            String.format(Locale.ROOT, "%.4f MB / %.4f MB", received / 1_000_000.0, total / 1_000_000.0);
+        String progress = total < 10_000 ? received + " / " + total + " B"
+            : String.format(Locale.ROOT, "%.2f / %.2f MB", received / 1_000_000.0, total / 1_000_000.0);
         graphics.centeredText(font, progress, width / 2, y + 8, 0xFFD1D9E0);
     }
 
