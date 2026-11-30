@@ -456,26 +456,36 @@ final class ClientContent {
     void configurationRequest(Connection connection, Identifier key) {
         if (active.get() != connection || !connection.isConnected()) return;
         String path = key.getPath();
-        if (path.equals(ContentWire.CONFIG_PROBE)) {
+        if (path.equals(ContentWire.CONFIG_PROBE) || path.equals(ContentWire.CONFIG_CACHE_PROBE)) {
             answerConfiguration(connection, key, true);
         } else if (path.equals(ContentWire.CONFIG_RESULT)) {
             answerConfiguration(connection, key, session == connection && configuring && packedUi != null);
         } else if (session == connection && configuring && decision < 0 && !complete) {
             decisionRequest = key;
         } else {
-            answerConfiguration(connection, key, session == connection && configuring && decision == 1);
+            answerConfiguration(connection, key, session == connection && configuring
+                ? configurationDecision(key) : (byte) 0);
         }
     }
 
     private static void answerConfiguration(Connection connection, Identifier key, boolean approved) {
-        connection.send(new net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket(
-            key, new byte[]{(byte) (approved ? 1 : 0)}));
+        answerConfiguration(connection, key, (byte) (approved ? 1 : 0));
+    }
+
+    private static void answerConfiguration(Connection connection, Identifier key, byte reply) {
+        connection.send(new net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket(key, new byte[]{reply}));
+    }
+
+    private byte configurationDecision(Identifier key) {
+        if (decision != 1) return 0;
+        if (key.getPath().equals(ContentWire.CONFIG_CACHE_DECISION) && loadCachedContent()) return 2;
+        return 1;
     }
 
     private void answerDecision(boolean approved) {
         decision = (byte) (approved ? 1 : 0);
         if (decisionRequest != null) {
-            answerConfiguration(session, decisionRequest, approved);
+            answerConfiguration(session, decisionRequest, configurationDecision(decisionRequest));
             decisionRequest = null;
         }
     }
@@ -605,19 +615,40 @@ final class ClientContent {
             packet.get(data, received, length);
             received += length;
             if (received != data.length) return;
-            MessageDigest fingerprint = MessageDigest.getInstance("SHA-256");
-            fingerprint.update((byte) offeredFlags);
-            if (!MessageDigest.isEqual(hash, fingerprint.digest(data)))
-                throw new IOException("Invalid content hash");
-            packedUi = ContentWire.decode(data);
-            hideVanilla = (offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0;
-            complete = true;
+            finishContent(data);
+            try { ContentCache.save(session, data); }
+            catch (IOException cacheError) {
+                org.slf4j.LoggerFactory.getLogger("ServerLayer").debug("Could not save server content cache", cacheError);
+            }
             org.slf4j.LoggerFactory.getLogger("ServerLayer").info("Loaded {} bytes of server content", received);
         } catch (IOException | IllegalArgumentException | NoSuchAlgorithmException invalid) {
             org.slf4j.LoggerFactory.getLogger("ServerLayer").warn("Rejected server content after {} bytes ({})", received, invalid.getClass().getSimpleName());
             cancelDownload();
             pendingUi = null;
         }
+    }
+
+    private boolean loadCachedContent() {
+        if (complete) return packedUi != null;
+        try {
+            byte[] cached = ContentCache.read(session, offeredSize);
+            if (cached == null) return false;
+            finishContent(cached);
+            data = cached;
+            received = cached.length;
+            return true;
+        } catch (IOException | IllegalArgumentException | NoSuchAlgorithmException invalid) {
+            return false;
+        }
+    }
+
+    private void finishContent(byte[] bytes) throws IOException, NoSuchAlgorithmException {
+        MessageDigest fingerprint = MessageDigest.getInstance("SHA-256");
+        fingerprint.update((byte) offeredFlags);
+        if (!MessageDigest.isEqual(hash, fingerprint.digest(bytes))) throw new IOException("Invalid content hash");
+        packedUi = ContentWire.decode(bytes);
+        hideVanilla = (offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0;
+        complete = true;
     }
 
     private void acceptUi(byte[] bytes) {

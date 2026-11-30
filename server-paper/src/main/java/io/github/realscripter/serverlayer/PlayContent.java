@@ -89,9 +89,10 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
 
     void configure(io.papermc.paper.connection.PlayerConfigurationConnection connection) {
         Pack snapshot = pack;
-        var probe = configReply(connection, ContentWire.CONFIG_PROBE, 5);
+        boolean cacheSupported = acknowledged(configReply(connection, ContentWire.CONFIG_CACHE_PROBE, 5));
         if (!connection.isConnected()) return;
-        boolean prejoin = acknowledged(probe);
+        boolean prejoin = cacheSupported || acknowledged(configReply(connection, ContentWire.CONFIG_PROBE, 5));
+        if (!connection.isConnected()) return;
         Pack downloaded = null;
         if (prejoin) {
             var manifest = ByteBuffer.allocate(ContentWire.MANIFEST_SIZE)
@@ -99,16 +100,19 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                 .putInt(snapshot.bytes.length).put((byte) snapshot.flags);
             ContentWire.putToken(manifest, UUID.randomUUID());
             connection.storeCookie(configKey(ContentWire.CONFIG_OFFER), manifest.put(snapshot.digest).array());
-            if (acknowledged(configReply(connection, ContentWire.CONFIG_DECISION, 120))) {
+            byte[] decision = configReply(connection,
+                cacheSupported ? ContentWire.CONFIG_CACHE_DECISION : ContentWire.CONFIG_DECISION, 120);
+            if (acknowledged(decision)) {
                 for (int offset = 0; offset < snapshot.bytes.length && connection.isConnected(); offset += ContentWire.CHUNK) {
                     int size = Math.min(ContentWire.CHUNK, snapshot.bytes.length - offset);
                     var frame = ByteBuffer.allocate(5 + size).put((byte) 1).putInt(offset)
                         .put(snapshot.bytes, offset, size);
                     connection.storeCookie(configKey(ContentWire.CONFIG_CHUNK), frame.array());
                 }
-                if (connection.isConnected() && acknowledged(configReply(connection, ContentWire.CONFIG_RESULT, 25)))
-                    downloaded = snapshot;
             }
+            boolean reusedCache = cacheSupported && decision != null && decision.length == 1 && decision[0] == 2;
+            if ((reusedCache || acknowledged(decision)) && connection.isConnected()
+                && acknowledged(configReply(connection, ContentWire.CONFIG_RESULT, 25))) downloaded = snapshot;
         }
         if (!connection.isConnected()) return;
         if (pack.required && downloaded != pack) {

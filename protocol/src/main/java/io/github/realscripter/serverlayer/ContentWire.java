@@ -31,6 +31,8 @@ public final class ContentWire {
         return id.length() <= 96 && id.matches("(?:minecraft:music[.][a-z0-9_.]+|serverlayer:music/[a-z0-9_-]+)");
     }
     public static final String CONFIG_PROBE = "prejoin/probe";
+    public static final String CONFIG_CACHE_PROBE = "prejoin/probe-cache";
+    public static final String CONFIG_CACHE_DECISION = "prejoin/decision-cache";
     public static final String CONFIG_OFFER = "prejoin/offer";
     public static final String CONFIG_DECISION = "prejoin/decision";
     public static final String CONFIG_CHUNK = "prejoin/chunk";

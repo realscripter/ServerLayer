@@ -66,6 +66,7 @@ public final class ServerLayerClient implements ClientModInitializer {
     public static boolean configurationRequest(Identifier key, Connection connection) {
         String path = key.getPath();
         if (!key.getNamespace().equals(Protocol.NAMESPACE) || !(path.equals(ContentWire.CONFIG_PROBE)
+            || path.equals(ContentWire.CONFIG_CACHE_PROBE) || path.equals(ContentWire.CONFIG_CACHE_DECISION)
             || path.equals(ContentWire.CONFIG_DECISION) || path.equals(ContentWire.CONFIG_RESULT))) return false;
         if (content != null && ACTIVE.get() == connection)
             net.minecraft.client.Minecraft.getInstance().execute(() -> content.configurationRequest(connection, key));
