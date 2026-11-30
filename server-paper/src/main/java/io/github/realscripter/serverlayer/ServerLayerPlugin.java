@@ -36,13 +36,13 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         content = new PlayContent(this);
         accepting = true;
-        getLogger().info("ServerLayer " + Protocol.VERSION + " ready. Direct 26.2 configuration: " + directOnly);
+        getLogger().info("ServerLayer " + Protocol.VERSION + " ready. Direct 26.3 configuration: " + directOnly);
     }
 
     @EventHandler public void configure(AsyncPlayerConnectionConfigureEvent event) {
         var connection = event.getConnection();
         if (!accepting || !directOnly) {
-            connection.disconnect(Component.text("ServerLayer requires a direct Minecraft 26.2 connection."));
+            connection.disconnect(Component.text("ServerLayer requires a direct Minecraft 26.3 connection."));
             return;
         }
         if (!permits.tryAcquire()) {

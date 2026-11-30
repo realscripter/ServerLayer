@@ -1,7 +1,7 @@
 name: ServerLayer
-version: 0.4.0
+version: 0.4.1
 main: io.github.realscripter.serverlayer.ServerLayerPlugin
-api-version: '26.2'
+api-version: '26.3'
 softdepend: [ViaVersion, ProtocolSupport]
 commands:
   customeffect:

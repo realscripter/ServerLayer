@@ -5,8 +5,8 @@ ServerLayer is a dependency for Minecraft projects. Its Paper plugin and Fabric 
 ## Install
 
 1. Get the matching Fabric and Paper JARs from [Releases](https://github.com/realscripter/ServerLayer/releases).
-2. On Minecraft **26.2**, put the Fabric JAR and Fabric API in `mods/`. Use Fabric Loader 0.19.5 or newer.
-3. Put the Paper JAR in `plugins/` on a directly connected Paper **26.2** server running **Java 25**. Start the server and join.
+2. On Minecraft **26.3**, put the Fabric JAR and Fabric API in `mods/`. Use Fabric Loader 0.20.1 or newer.
+3. Put the Paper JAR in `plugins/` on a directly connected Paper **26.3** server running **Java 25**. Start the server and join.
 
 ## Add content
 

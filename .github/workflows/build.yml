@@ -14,7 +14,7 @@ jobs:
       - run: bash gradlew build
       - uses: actions/upload-artifact@v4
         with:
-          name: serverlayer-26.2
+          name: serverlayer-26.3
           path: |
-            */build/libs/serverlayer-*-26.2-*.jar
+            */build/libs/serverlayer-*-26.3-*.jar
             developer-api/build/libs/serverlayer-api-*.jar

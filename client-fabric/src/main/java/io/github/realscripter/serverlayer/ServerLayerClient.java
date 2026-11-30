@@ -32,7 +32,7 @@ public final class ServerLayerClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
         emergencyDisconnect = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
             new net.minecraft.client.KeyMapping("key.serverlayer.emergency_disconnect",
-                org.lwjgl.glfw.GLFW.GLFW_KEY_F9,
+                com.mojang.blaze3d.platform.InputConstants.KEY_F9,
                 net.minecraft.client.KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, "controls"))));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
             ACTIVE.compareAndSet(listener.getConnection(), null));
@@ -41,6 +41,7 @@ public final class ServerLayerClient implements ClientModInitializer {
             if (current != null && !current.isConnected()) ACTIVE.compareAndSet(current, null);
         });
         content = new ClientContent(ACTIVE::get);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(client -> ReleaseUpdates.start());
     }
 
     public static int motionBlurStrength(net.minecraft.client.Minecraft minecraft) {
