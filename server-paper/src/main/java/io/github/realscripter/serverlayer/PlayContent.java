@@ -3,6 +3,7 @@ package io.github.realscripter.serverlayer;
 import io.github.realscripter.serverlayer.api.ServerLayerUi;
 import io.github.realscripter.serverlayer.api.Ui;
 import java.net.InetSocketAddress;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -55,7 +56,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     private final Map<Key, Approval> approvals = new ConcurrentHashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final java.util.ArrayDeque<UUID> transfers = new java.util.ArrayDeque<>();
-    private record Pack(Ui ui, byte[] bytes, byte[] digest, int flags, boolean required) {
+    private record Pack(Ui ui, byte[] bytes, byte[] digest, int flags, boolean required, byte[] fullBytes, byte[] fullDigest) {
         boolean allows(int capability) { return (flags & capability) != 0; }
     }
     private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
@@ -89,30 +90,46 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
 
     void configure(io.papermc.paper.connection.PlayerConfigurationConnection connection) {
         Pack snapshot = pack;
-        boolean cacheSupported = acknowledged(configReply(connection, ContentWire.CONFIG_CACHE_PROBE, 5));
+        boolean fullSupported = acknowledged(configReply(connection, ContentWire.CONFIG_FULL_PROBE, 5));
+        if (!connection.isConnected()) return;
+        if (snapshot.fullBytes != null && !fullSupported) {
+            connection.disconnect(net.kyori.adventure.text.Component.text("Update ServerLayer to load this server's complete content."));
+            return;
+        }
+        boolean cacheSupported = fullSupported || acknowledged(configReply(connection, ContentWire.CONFIG_CACHE_PROBE, 5));
         if (!connection.isConnected()) return;
         boolean prejoin = cacheSupported || acknowledged(configReply(connection, ContentWire.CONFIG_PROBE, 5));
         if (!connection.isConnected()) return;
         Pack downloaded = null;
         if (prejoin) {
+            boolean full = snapshot.fullBytes != null;
+            byte[] transfer = full ? snapshot.fullBytes : snapshot.bytes;
+            byte[] digest = full ? snapshot.fullDigest : snapshot.digest;
+            int kind = full ? (snapshot.required ? ContentWire.REQUIRED_FULL_MANIFEST : ContentWire.FULL_MANIFEST)
+                : (snapshot.required ? ContentWire.REQUIRED_MANIFEST : 0);
             var manifest = ByteBuffer.allocate(ContentWire.MANIFEST_SIZE)
-                .put((byte) (snapshot.required ? ContentWire.REQUIRED_MANIFEST : 0))
-                .putInt(snapshot.bytes.length).put((byte) snapshot.flags);
+                .put((byte) kind).putInt(transfer.length).put((byte) snapshot.flags);
             ContentWire.putToken(manifest, UUID.randomUUID());
-            connection.storeCookie(configKey(ContentWire.CONFIG_OFFER), manifest.put(snapshot.digest).array());
+            connection.storeCookie(configKey(ContentWire.CONFIG_OFFER), manifest.put(digest).array());
             byte[] decision = configReply(connection,
                 cacheSupported ? ContentWire.CONFIG_CACHE_DECISION : ContentWire.CONFIG_DECISION, 120);
             if (acknowledged(decision)) {
-                for (int offset = 0; offset < snapshot.bytes.length && connection.isConnected(); offset += ContentWire.CHUNK) {
-                    int size = Math.min(ContentWire.CHUNK, snapshot.bytes.length - offset);
+                for (int offset = 0; offset < transfer.length && connection.isConnected();) {
+                    int size = Math.min(ContentWire.CHUNK, transfer.length - offset);
                     var frame = ByteBuffer.allocate(5 + size).put((byte) 1).putInt(offset)
-                        .put(snapshot.bytes, offset, size);
+                        .put(transfer, offset, size);
                     connection.storeCookie(configKey(ContentWire.CONFIG_CHUNK), frame.array());
+                    offset += size;
+                    if (full && (offset % (ContentWire.CHUNK * 64) == 0 || offset == transfer.length)
+                        && !acknowledged(configReply(connection, ContentWire.CONFIG_WINDOW, 30))) {
+                        connection.disconnect(net.kyori.adventure.text.Component.text("ServerLayer download interrupted."));
+                        return;
+                    }
                 }
             }
             boolean reusedCache = cacheSupported && decision != null && decision.length == 1 && decision[0] == 2;
             if ((reusedCache || acknowledged(decision)) && connection.isConnected()
-                && acknowledged(configReply(connection, ContentWire.CONFIG_RESULT, 25))) downloaded = snapshot;
+                && acknowledged(configReply(connection, ContentWire.CONFIG_RESULT, 120))) downloaded = snapshot;
         }
         if (!connection.isConnected()) return;
         if (pack.required && downloaded != pack) {
@@ -585,7 +602,51 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         if (config.getBoolean("features.positional-sound", false)) flags |= ContentWire.POSITIONAL_SOUND;
         var fingerprint = MessageDigest.getInstance("SHA-256");
         fingerprint.update((byte) flags);
-        return new Pack(ui, bytes, fingerprint.digest(bytes), flags, config.getBoolean("ui.require-download", false));
+        byte[] digest = fingerprint.digest(bytes);
+        String resourcePack = config.getString("ui.resource-pack", "");
+        byte[] fullBytes = null;
+        byte[] fullDigest = null;
+        byte[] archive = null;
+        if (!resourcePack.isBlank()) {
+            if (!resourcePack.matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,80}[.]zip"))
+                throw new IOException("Invalid resource pack filename");
+            var file = directory.resolve(resourcePack);
+            if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || Files.size(file) > ContentWire.ARCHIVE_MAX) throw new IOException("Missing or oversized resource pack");
+            try (var zip = new java.util.zip.ZipFile(file.toFile())) {
+                if (zip.getEntry("pack.mcmeta") == null) throw new IOException("Resource pack is missing pack.mcmeta");
+            }
+            archive = Files.readAllBytes(file);
+        } else {
+            String uiJar = config.getString("ui.jar", "");
+            if (!uiJar.isBlank()) {
+                var file = directory.resolve(uiJar);
+                try (var zip = new java.util.zip.ZipFile(file.toFile())) {
+                    var embedded = zip.getEntry("serverlayer/resource-pack.zip");
+                    if (embedded != null) {
+                        try (var input = zip.getInputStream(embedded)) {
+                            archive = input.readNBytes(ContentWire.ARCHIVE_MAX + 1);
+                        }
+                        if (archive.length > ContentWire.ARCHIVE_MAX) throw new IOException("Resource pack exceeds 400 MB");
+                        boolean metadata = false;
+                        try (var nested = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
+                            for (var entry = nested.getNextEntry(); entry != null; entry = nested.getNextEntry())
+                                if (entry.getName().equals("pack.mcmeta")) metadata = true;
+                        }
+                        if (!metadata) throw new IOException("Resource pack is missing pack.mcmeta");
+                    } else if (zip.getEntry("pack.mcmeta") != null) {
+                        archive = Files.readAllBytes(file);
+                    }
+                }
+            }
+        }
+        if (archive != null) {
+            fullBytes = FullContentWire.encode(bytes, archive);
+            fingerprint.reset();
+            fingerprint.update((byte) flags);
+            fullDigest = fingerprint.digest(fullBytes);
+        }
+        return new Pack(ui, bytes, digest, flags, config.getBoolean("ui.require-download", false), fullBytes, fullDigest);
     }
 
     private void remember(String message) {
@@ -624,7 +685,8 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             }
             scheduler.runTask(plugin, () -> {
                 reloading = false;
-                if (pack.required == candidate.required && java.util.Arrays.equals(pack.digest, candidate.digest)) {
+                if (pack.required == candidate.required && java.util.Arrays.equals(pack.digest, candidate.digest)
+                    && java.util.Arrays.equals(pack.fullDigest, candidate.fullDigest)) {
                     note("Reload finished. UI content is unchanged.");
                     sender.sendMessage("ServerLayer checked the package. No new content.");
                     return;

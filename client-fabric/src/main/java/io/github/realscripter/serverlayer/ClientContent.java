@@ -27,6 +27,10 @@ final class ClientContent {
     private byte decision;
     private boolean consentRevoked;
     private boolean requiredDownload;
+    private boolean fullPackage;
+    private boolean installingPack;
+    private Identifier resultRequest;
+    private static final UUID RESOURCE_PACK_ID = UUID.nameUUIDFromBytes("serverlayer:content".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     private Ui packedUi;
     private Ui pendingUi;
     private UUID pendingToken;
@@ -424,6 +428,9 @@ final class ClientContent {
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
         requiredDownload = false;
+        fullPackage = false;
+        installingPack = false;
+        resultRequest = null;
         data = hash = uiFrame = null;
         uiOffset = 0;
         hud = java.util.List.of();
@@ -456,10 +463,14 @@ final class ClientContent {
     void configurationRequest(Connection connection, Identifier key) {
         if (active.get() != connection || !connection.isConnected()) return;
         String path = key.getPath();
-        if (path.equals(ContentWire.CONFIG_PROBE) || path.equals(ContentWire.CONFIG_CACHE_PROBE)) {
+        if (path.equals(ContentWire.CONFIG_PROBE) || path.equals(ContentWire.CONFIG_CACHE_PROBE)
+            || path.equals(ContentWire.CONFIG_FULL_PROBE)) {
             answerConfiguration(connection, key, true);
+        } else if (path.equals(ContentWire.CONFIG_WINDOW)) {
+            answerConfiguration(connection, key, session == connection && configuring && data != null);
         } else if (path.equals(ContentWire.CONFIG_RESULT)) {
-            answerConfiguration(connection, key, session == connection && configuring && packedUi != null);
+            if (session == connection && configuring && installingPack) resultRequest = key;
+            else answerConfiguration(connection, key, session == connection && configuring && complete && packedUi != null);
         } else if (session == connection && configuring && decision < 0 && !complete) {
             decisionRequest = key;
         } else {
@@ -542,7 +553,8 @@ final class ClientContent {
         if (consentRevoked) return java.util.List.of("Permission withdrawn. Reconnect to request server content again.");
         if (!hasContentConsent()) return java.util.List.of("No server content is active.");
         var lines = new java.util.ArrayList<String>();
-        lines.add(String.format(Locale.ROOT, "Package downloaded: %.1f KB", offeredSize / 1000.0));
+        lines.add(offeredSize < 10_000 ? "Package downloaded: " + offeredSize + " B"
+            : String.format(Locale.ROOT, "Package downloaded: %.2f MB", offeredSize / 1_000_000.0));
         lines.add(menusDisabled ? "Server menus (blocked locally)" : "Custom menus and images");
         if (allows(ContentWire.OPEN_ON_JOIN) && !menusDisabled) lines.add("Can open a menu after the download");
         if (allows(ContentWire.HUD)) lines.add("On-screen HUD information");
@@ -559,12 +571,14 @@ final class ClientContent {
     void revokeConsent() {
         if (!hasContentConsent()) return;
         send("revoke");
+        Minecraft.getInstance().getDownloadedPackSource().popPack(RESOURCE_PACK_ID);
         resetTransfer();
         consentRevoked = true;
         complete = true;
     }
 
     void clearBackendState() {
+        Minecraft.getInstance().getDownloadedPackSource().popPack(RESOURCE_PACK_ID);
         resetTransfer();
         session = null;
         consentRevoked = false;
@@ -593,12 +607,14 @@ final class ClientContent {
         try {
             ByteBuffer packet = ByteBuffer.wrap(bytes);
             int type = packet.get();
-            if (type == 0 || type == ContentWire.REQUIRED_MANIFEST) {
-                requiredDownload = type == ContentWire.REQUIRED_MANIFEST;
+            if (type == 0 || type == ContentWire.REQUIRED_MANIFEST || type == ContentWire.FULL_MANIFEST
+                || type == ContentWire.REQUIRED_FULL_MANIFEST) {
+                fullPackage = type == ContentWire.FULL_MANIFEST || type == ContentWire.REQUIRED_FULL_MANIFEST;
+                requiredDownload = type == ContentWire.REQUIRED_MANIFEST || type == ContentWire.REQUIRED_FULL_MANIFEST;
                 if (offeredSize != 0 || bytes.length != ContentWire.MANIFEST_SIZE) throw new IOException("Invalid manifest");
                 int size = packet.getInt();
                 int flags = Byte.toUnsignedInt(packet.get());
-                if (size <= 0 || size > ContentWire.MAX || (flags & ~ContentWire.KNOWN_FLAGS) != 0)
+                if (size <= 0 || size > (fullPackage ? ContentWire.ARCHIVE_MAX + ContentWire.MAX + 12 : ContentWire.MAX) || (flags & ~ContentWire.KNOWN_FLAGS) != 0)
                     throw new IOException("Invalid manifest");
                 offeredSize = size;
                 offeredFlags = flags;
@@ -629,7 +645,7 @@ final class ClientContent {
     }
 
     private boolean loadCachedContent() {
-        if (complete) return packedUi != null;
+        if (complete || installingPack) return packedUi != null;
         try {
             byte[] cached = ContentCache.read(session, offeredSize);
             if (cached == null) return false;
@@ -646,9 +662,47 @@ final class ClientContent {
         MessageDigest fingerprint = MessageDigest.getInstance("SHA-256");
         fingerprint.update((byte) offeredFlags);
         if (!MessageDigest.isEqual(hash, fingerprint.digest(bytes))) throw new IOException("Invalid content hash");
-        packedUi = ContentWire.decode(bytes);
+        if (fullPackage) {
+            var contentPackage = FullContentWire.decode(bytes);
+            packedUi = ContentWire.decode(contentPackage.ui());
+            installResourcePack(contentPackage.archive());
+        } else {
+            packedUi = ContentWire.decode(bytes);
+            complete = true;
+        }
         hideVanilla = (offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0;
-        complete = true;
+    }
+
+    boolean installingResourcePack() { return installingPack; }
+
+    private void installResourcePack(byte[] archive) throws IOException {
+        var client = Minecraft.getInstance();
+        var directory = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("serverlayer-content-cache");
+        java.nio.file.Files.createDirectories(directory);
+        var path = java.nio.file.Files.createTempFile(directory, "resource-", ".zip");
+        path.toFile().deleteOnExit();
+        java.nio.file.Files.write(path, archive);
+        Connection expected = session;
+        installingPack = true;
+        var source = client.getDownloadedPackSource();
+        var applied = source.waitForPackFeedback(RESOURCE_PACK_ID);
+        ServerLayerPackInstall.install(source, RESOURCE_PACK_ID, path);
+        applied.whenComplete((unused, failure) -> client.execute(() -> {
+            if (failure != null) {
+                try { java.nio.file.Files.deleteIfExists(path); } catch (IOException ignored) { }
+            }
+            if (session != expected || !configuring || !expected.isConnected()) return;
+            installingPack = false;
+            complete = failure == null;
+            if (failure != null) {
+                org.slf4j.LoggerFactory.getLogger("ServerLayer").warn("Server resource pack could not be applied", failure);
+                packedUi = null;
+            }
+            if (resultRequest != null) {
+                answerConfiguration(expected, resultRequest, complete);
+                resultRequest = null;
+            }
+        }));
     }
 
     private void acceptUi(byte[] bytes) {
@@ -675,6 +729,10 @@ final class ClientContent {
 
     void drawProgress(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int width, int y) {
         int total = data == null ? 0 : data.length;
+        if (installingPack) {
+            graphics.centeredText(font, promptText("Preparing server content…", "Serverinhoud voorbereiden…"), width / 2, y, 0xFFFFFFFF);
+            return;
+        }
         if (complete) {
             String status = total > 0
                 ? promptText("Server content loaded. Joining…", "Serverinhoud geladen. Verbinden…")

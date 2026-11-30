@@ -52,6 +52,15 @@ public final class ServerLayerClient implements ClientModInitializer {
         return content == null ? 0 : content.motionBlurStrength(minecraft);
     }
 
+    public static boolean installingServerContent() {
+        return content != null && content.installingResourcePack();
+    }
+
+    public static void drawServerContent(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+                                         net.minecraft.client.gui.Font font, int width, int height) {
+        content.drawProgress(graphics, font, width, height / 2);
+    }
+
     public static boolean configurationFrame(Identifier key, byte[] bytes, Connection connection) {
         String path = key.getPath();
         if (!key.getNamespace().equals(Protocol.NAMESPACE)
@@ -66,6 +75,7 @@ public final class ServerLayerClient implements ClientModInitializer {
     public static boolean configurationRequest(Identifier key, Connection connection) {
         String path = key.getPath();
         if (!key.getNamespace().equals(Protocol.NAMESPACE) || !(path.equals(ContentWire.CONFIG_PROBE)
+            || path.equals(ContentWire.CONFIG_FULL_PROBE) || path.equals(ContentWire.CONFIG_WINDOW)
             || path.equals(ContentWire.CONFIG_CACHE_PROBE) || path.equals(ContentWire.CONFIG_CACHE_DECISION)
             || path.equals(ContentWire.CONFIG_DECISION) || path.equals(ContentWire.CONFIG_RESULT))) return false;
         if (content != null && ACTIVE.get() == connection)

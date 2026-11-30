@@ -6,6 +6,8 @@ connection-mode: direct
 ui:
   # Optional filename in plugins/ServerLayer/packs. Empty uses the built-in sample.
   jar: ""
+  # Optional resource pack ZIP in plugins/ServerLayer/packs. UI JARs may also embed serverlayer/resource-pack.zip.
+  resource-pack: ""
   # Require players to accept and load the package before entering the game.
   require-download: false
   open-on-join: false
