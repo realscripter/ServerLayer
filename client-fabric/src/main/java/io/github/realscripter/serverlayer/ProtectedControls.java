@@ -33,10 +33,9 @@ final class ProtectedControls {
                 ServerLayerClient.disconnect(minecraft);
             }).bounds(x, height - 30, 101, 20).build());
             if (screen instanceof PauseScreen) {
-                int optionsWidth = Math.max(1, Math.min(109, x - 12));
-                widgets.add(Button.builder(Component.literal("ServerLayer options"), button ->
+                widgets.add(Button.builder(Component.translatable("menu.options"), button ->
                     minecraft.gui.setScreen(new OptionsScreen(screen, content)))
-                    .bounds(8, height - 30, optionsWidth, 20).build());
+                    .bounds(x, height - 67, 101, 20).build());
             }
             ScreenEvents.afterExtract(screen).register((current, graphics, mx, my, tick) -> {
                 graphics.nextStratum();
@@ -68,12 +67,10 @@ final class ProtectedControls {
                 if (content.hasContentConsent()) {
                     content.revokeConsent();
                     button.setMessage(permissionLabel());
-                    button.active = content.canRequestContent();
-                } else if (content.requestContent(minecraft)) {
-                    minecraft.gui.setScreen(null);
+                    button.active = false;
                 }
             }).bounds(x, y, w, 20).build());
-            permission.active = content.hasContentConsent() || content.canRequestContent();
+            permission.active = content.hasContentConsent();
             addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> onClose())
                 .bounds(x, y + 24, w, 20).build());
         }
@@ -81,7 +78,7 @@ final class ProtectedControls {
         @Override public void tick() {
             super.tick();
             if (permission == null) return;
-            permission.active = content.hasContentConsent() || content.canRequestContent();
+            permission.active = content.hasContentConsent();
             Component label = permissionLabel();
             if (!label.equals(permission.getMessage())) permission.setMessage(label);
         }
@@ -89,7 +86,7 @@ final class ProtectedControls {
         private int actionsY() { return Math.max(0, Math.min(height / 2 + 38, height - FOOTER - 46)); }
 
         private Component permissionLabel() {
-            return Component.literal(content.hasContentConsent() ? "Withdraw permission" : "Request server content");
+            return Component.literal(content.hasContentConsent() ? "Withdraw permission" : "Reconnect to request content");
         }
 
         @Override public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics,

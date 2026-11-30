@@ -24,10 +24,7 @@ final class ClientContent {
     private byte[] data, hash;
     private int received, waitTicks;
     private long shownAt, lastChunkAt;
-    private LoadingScreen loading;
-    private boolean reloading;
     private boolean consentRevoked;
-    private long nextOfferRequest;
     private Ui packedUi;
     private Ui pendingUi;
     private UUID pendingToken;
@@ -40,7 +37,6 @@ final class ClientContent {
     private int uiOffset;
     private int offeredSize, offeredFlags;
     private UUID offer;
-    private ConsentScreen consent;
     private ServerMusicTrack music, outgoingMusic;
     private long nextMusic;
     private boolean musicMuted;
@@ -385,10 +381,9 @@ final class ClientContent {
             long now = System.nanoTime();
             if (bytes.length != 0 || !requested || (lastRefresh != 0 && now - lastRefresh < 1_000_000_000L)) return;
             lastRefresh = now;
-            if (minecraft.gui.screen() instanceof CanvasScreen || minecraft.gui.screen() == consent ||
-                minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
+            if (minecraft.gui.screen() instanceof CanvasScreen) minecraft.gui.setScreen(null);
             resetTransfer();
-            reloading = true;
+            complete = true;
         } else if (!menusDisabled && complete && packedUi != null && path.startsWith("content/ui/") && path.length() <= 24) {
             String[] parts = path.split("/", -1);
             if (parts.length != 4) return;
@@ -428,7 +423,6 @@ final class ClientContent {
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
         offer = null;
-        consent = null;
         data = hash = uiFrame = null;
         uiOffset = 0;
         hud = java.util.List.of();
@@ -439,8 +433,6 @@ final class ClientContent {
         pendingLabels.clear();
         received = waitTicks = 0;
         lastChunkAt = 0;
-        loading = null;
-        reloading = false;
     }
 
     boolean holdWorldScreen(Minecraft minecraft) {
@@ -451,16 +443,16 @@ final class ClientContent {
             session = active.get();
             hideVanilla = false;
         }
-        if (consentRevoked || reloading) return false;
+        if (consentRevoked) return false;
         if (!requested) {
             requested = true;
             send("ready");
         }
-        return !complete && offeredSize == 0 && waitTicks < 40;
+        return !complete;
     }
 
     boolean drawingWorldContent(Minecraft minecraft) {
-        return connected(minecraft) && requested && !complete && offeredSize == 0 && !reloading && waitTicks < 40;
+        return connected(minecraft) && requested && !complete;
     }
 
     private void tick(Minecraft minecraft) {
@@ -475,7 +467,7 @@ final class ClientContent {
                 resetTransfer();
                 session = null;
                 hideVanilla = false;
-                lastAutomaticOpen = resumeUiAt = lastRefresh = nextOfferRequest = 0;
+                lastAutomaticOpen = resumeUiAt = lastRefresh = 0;
             }
             return;
         }
@@ -487,32 +479,12 @@ final class ClientContent {
             hideVanilla = false;
         }
         if (consentRevoked) return;
-        var screen = minecraft.gui.screen();
-        if (!requested && minecraft.player != null && minecraft.level != null && screen == null) {
-            requested = true;
-            send("ready");
-        }
-        if (!complete && offeredSize > 0 && data == null) {
-            if (screen == null && consent == null) {
-                consent = new ConsentScreen();
-                minecraft.gui.setScreen(consent);
-            }
-            return;
-        }
-        if (requested && !complete && data == null && waitTicks > 0 && waitTicks % 10 == 0)
-            send("ready");
         if (requested && !complete) {
-            boolean timedOut = data == null ? ++waitTicks > 400 :
-                now - lastChunkAt >= DOWNLOAD_IDLE_NANOS || now - shownAt >= DOWNLOAD_MAX_NANOS;
-            if (timedOut) {
-                cancelDownload();
-                if (minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
-                if (minecraft.player != null) minecraft.player.sendOverlayMessage(Component.literal(promptText("ServerLayer download timed out", "De ServerLayer-download duurde te lang")));
-                return;
-            }
+            boolean timedOut = data != null
+                ? now - lastChunkAt >= DOWNLOAD_IDLE_NANOS || now - shownAt >= DOWNLOAD_MAX_NANOS
+                : offeredSize == 0 && ++waitTicks >= 40;
+            if (timedOut) cancelDownload();
         }
-        if (complete && minecraft.gui.screen() == loading && System.nanoTime() - shownAt >= 450_000_000L)
-            minecraft.gui.setScreen(null);
         if (complete && (minecraft.gui.screen() == null || minecraft.gui.screen() instanceof CanvasScreen) && pendingUi != null) {
             if (System.nanoTime() - lastAutomaticOpen < 500_000_000L) { pendingUi = null; return; }
             UUID token = pendingToken;
@@ -536,7 +508,7 @@ final class ClientContent {
     }
 
     java.util.List<String> activeContentDetails() {
-        if (consentRevoked) return java.util.List.of("Permission withdrawn. You can request content again.");
+        if (consentRevoked) return java.util.List.of("Permission withdrawn. Reconnect to request server content again.");
         if (!hasContentConsent()) return java.util.List.of("No server content is active.");
         var lines = new java.util.ArrayList<String>();
         lines.add(String.format(Locale.ROOT, "Package downloaded: %.1f KB", offeredSize / 1000.0));
@@ -553,43 +525,29 @@ final class ClientContent {
         return lines;
     }
 
-    boolean canRequestContent() {
-        return (consentRevoked || complete && packedUi == null) && nextOfferRequest - System.nanoTime() <= 0;
-    }
-
-    boolean requestContent(Minecraft minecraft) {
-        if (!canRequestContent() || !connected(minecraft)) return false;
-        nextOfferRequest = System.nanoTime() + 2_000_000_000L;
-        resetTransfer();
-        consentRevoked = false;
-        requested = true;
-        reloading = true;
-        send("reoffer");
-        return true;
-    }
-
     void revokeConsent() {
         if (!hasContentConsent()) return;
         send("revoke");
         resetTransfer();
         consentRevoked = true;
+        complete = true;
     }
 
     void clearBackendState() {
         resetTransfer();
         session = null;
         consentRevoked = false;
-        lastAutomaticOpen = resumeUiAt = lastRefresh = nextOfferRequest = 0;
+        lastAutomaticOpen = resumeUiAt = lastRefresh = 0;
     }
 
     void terminateSession() {
         cancelDownload();
         resetTransfer();
         session = null;
-        lastAutomaticOpen = resumeUiAt = lastRefresh = nextOfferRequest = 0;
+        lastAutomaticOpen = resumeUiAt = lastRefresh = 0;
     }
 
-    private void cancelDownload() {
+    void cancelDownload() {
         if (complete) return;
         if (data != null && offer != null) send("cancel/" + offer);
         complete = true;
@@ -636,7 +594,6 @@ final class ClientContent {
             org.slf4j.LoggerFactory.getLogger("ServerLayer").warn("Rejected server content after {} bytes ({})", received, invalid.getClass().getSimpleName());
             cancelDownload();
             pendingUi = null;
-            if (minecraft.gui.screen() == loading) minecraft.gui.setScreen(null);
         }
     }
 
@@ -666,7 +623,7 @@ final class ClientContent {
         int bar = Math.min(200, Math.max(24, width - 32));
         int x = (width - bar) / 2;
         int total = data == null ? 0 : data.length;
-        int filled = total == 0 ? 0 : bar * received / total;
+        int filled = total == 0 ? 0 : (int) ((long) bar * received / total);
         graphics.centeredText(font, complete && total > 0 ? promptText("Server content loaded", "Serverinhoud geladen") : promptText("Loading server content", "Serverinhoud laden"), width / 2, y - 12, 0xFFFFFFFF);
         graphics.fill(x, y, x + bar, y + 3, 0xFF343434);
         graphics.fill(x, y, x + filled, y + 3, 0xFFB0E3F3);
@@ -676,100 +633,63 @@ final class ClientContent {
     }
 
     // Keep consent wording local to the mod, outside resource-pack language overrides.
-    private static String promptText(String english, String dutch) {
+    static String promptText(String english, String dutch) {
         return "nl_nl".equals(Minecraft.getInstance().getLanguageManager().getSelected()) ? dutch : english;
     }
 
-    private final class ConsentScreen extends net.minecraft.client.gui.screens.Screen {
-        private final java.util.List<String> lines = explanation();
-        private final String size = String.format(Locale.ROOT, "%.1f KB", offeredSize / 1000.0);
+    boolean downloading() { return !complete && data != null; }
 
-        ConsentScreen() { super(Component.literal(promptText("Server content", "Serverinhoud"))); }
-
-        @Override protected void init() {
-            int buttonWidth = Math.max(1, Math.min(126, (width - 24) / 2));
-            int middle = width / 2;
-            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
-                Component.literal(promptText("Accept download", "Download toestaan")), button -> acceptOffer())
-                .bounds(middle - buttonWidth - 4, buttonsY(), buttonWidth, 20).build());
-            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
-                Component.literal(promptText("Skip", "Overslaan")), button -> onClose())
-                .bounds(middle + 4, buttonsY(), buttonWidth, 20).build());
-        }
-
-        private int buttonsY() { return Math.max(0, Math.min(height - 24, height / 2 + 58)); }
-
-        private java.util.List<String> explanation() {
-            var lines = new java.util.ArrayList<String>();
-            lines.add(promptText("Adds menus, buttons and images.", "Voegt menu’s, knoppen en afbeeldingen toe."));
-            if ((offeredFlags & ContentWire.OPEN_ON_JOIN) != 0)
-                lines.add(promptText("Can open a menu after the download.", "Kan na de download zelf een menu openen."));
-            if ((offeredFlags & ContentWire.HUD) != 0) lines.add(promptText("Shows information on your screen.", "Toont informatie op je scherm."));
-            if ((offeredFlags & ContentWire.CAMERA) != 0) lines.add(promptText("Can play visual effects like blur.", "Kan je beeld tijdelijk vervagen."));
-            if ((offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0) lines.add(promptText("Moves Disconnect to the bottom right.", "Verplaatst de knop Verbinding verbreken naar rechtsonder."));
-            if ((offeredFlags & ContentWire.FEEDBACK) != 0) lines.add(promptText("Shows notices and plays alerts.", "Toont meldingen en speelt meldingsgeluiden af."));
-            if ((offeredFlags & ContentWire.MUSIC) != 0) lines.add(promptText("Can play background music.", "Kan achtergrondmuziek afspelen."));
-            if ((offeredFlags & ContentWire.PARTICLES) != 0) lines.add(promptText("Shows particles around your player.", "Toont deeltjeseffecten rond je speler."));
-            if ((offeredFlags & ContentWire.POSITIONAL_SOUND) != 0) lines.add(promptText("Can play short sounds nearby.", "Kan korte geluiden in je buurt afspelen."));
-            return lines;
-        }
-
-        private void acceptOffer() {
-            if (consent != this || !connected(minecraft) || complete || offeredSize == 0) return;
-            data = new byte[offeredSize];
-            waitTicks = 0;
-            loading = new LoadingScreen();
-            shownAt = lastChunkAt = System.nanoTime();
-            minecraft.gui.setScreen(loading);
-            send("accept/" + offer);
-        }
-
-        @Override public void onClose() {
-            complete = true;
-            minecraft.gui.setScreen(null);
-        }
-
-        @Override public boolean isPauseScreen() { return false; }
-
-        @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
-            super.extractRenderState(graphics, mouseX, mouseY, tick);
-            String heading = promptText("Download server content?", "Serverinhoud downloaden?");
-            int textWidth = Math.max(font.width(heading), font.width(size));
-            for (String line : lines) textWidth = Math.max(textWidth, font.width(line));
-            int textHeight = 26 + lines.size() * 11;
-            float scale = Math.min(1f, Math.min(Math.max(1, width - 12) / (float) textWidth,
-                Math.max(1, buttonsY() - 12) / (float) textHeight));
-            var pose = graphics.pose();
-            pose.pushMatrix();
-            pose.translate(width / 2f, Math.max(2f, (buttonsY() - textHeight * scale) / 2f));
-            pose.scale(scale, scale);
-            graphics.centeredText(font, heading, 0, 0, 0xFFFFFFFF);
-            graphics.centeredText(font, size, 0, 12, 0xFFD1D9E0);
-            int y = 26;
-            for (String line : lines) {
-                graphics.centeredText(font, line, 0, y, 0xFFE3EBEF);
-                y += 11;
-            }
-            pose.popMatrix();
-        }
+    boolean awaitingConsent() {
+        return !complete && offeredSize > 0 && data == null;
     }
 
-    private final class LoadingScreen extends ProtectedControls.ProtectedScreen {
-        LoadingScreen() { super(Component.literal(promptText("Loading server content", "Serverinhoud laden"))); }
+    void acceptOffer() {
+        if (!awaitingConsent() || !connected(Minecraft.getInstance())) return;
+        data = new byte[offeredSize];
+        shownAt = lastChunkAt = System.nanoTime();
+        send("accept/" + offer);
+    }
 
-        @Override protected void init() {
-            addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal(promptText("Cancel download", "Download annuleren")),
-                button -> onClose()).bounds(width / 2 - 65, height / 2 + 26, 130, 20).build());
-        }
+    void skipOffer() {
+        if (awaitingConsent()) cancelDownload();
+    }
 
-        @Override protected void beforeClose() {
-            if (loading == this) cancelDownload();
+    void drawConsent(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int width, int buttonsY) {
+        var lines = explanation();
+        String size = String.format(Locale.ROOT, "%.2f MB", offeredSize / 1_000_000.0);
+        String heading = promptText("Download server content?", "Serverinhoud downloaden?");
+        int textWidth = Math.max(font.width(heading), font.width(size));
+        for (String line : lines) textWidth = Math.max(textWidth, font.width(line));
+        int textHeight = 26 + lines.size() * 11;
+        float scale = Math.min(1f, Math.min(Math.max(1, width - 12) / (float) textWidth,
+            Math.max(1, buttonsY - 12) / (float) textHeight));
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate(width / 2f, Math.max(2f, (buttonsY - textHeight * scale) / 2f));
+        pose.scale(scale, scale);
+        graphics.centeredText(font, heading, 0, 0, 0xFFFFFFFF);
+        graphics.centeredText(font, size, 0, 12, 0xFFD1D9E0);
+        int y = 26;
+        for (String line : lines) {
+            graphics.centeredText(font, line, 0, y, 0xFFE3EBEF);
+            y += 11;
         }
+        pose.popMatrix();
+    }
 
-        @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
-            drawProgress(graphics, font, width, height / 2);
-            super.extractRenderState(graphics, mouseX, mouseY, tick);
-        }
+    private java.util.List<String> explanation() {
+        var lines = new java.util.ArrayList<String>();
+        lines.add(promptText("Adds menus, buttons and images.", "Voegt menu’s, knoppen en afbeeldingen toe."));
+        if ((offeredFlags & ContentWire.OPEN_ON_JOIN) != 0)
+            lines.add(promptText("Can open a menu after the download.", "Kan na de download zelf een menu openen."));
+        if ((offeredFlags & ContentWire.HUD) != 0) lines.add(promptText("Shows information on your screen.", "Toont informatie op je scherm."));
+        if ((offeredFlags & ContentWire.CAMERA) != 0) lines.add(promptText("Can play visual effects like blur.", "Kan je beeld tijdelijk vervagen."));
+        if ((offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0) lines.add(promptText("Moves Disconnect to the bottom right.", "Verplaatst de knop Verbinding verbreken naar rechtsonder."));
+        if ((offeredFlags & ContentWire.FEEDBACK) != 0) lines.add(promptText("Shows notices and plays alerts.", "Toont meldingen en speelt meldingsgeluiden af."));
+        if ((offeredFlags & ContentWire.MUSIC) != 0) lines.add(promptText("Can play background music.", "Kan achtergrondmuziek afspelen."));
+        if ((offeredFlags & ContentWire.PARTICLES) != 0) lines.add(promptText("Shows particles around your player.", "Toont deeltjeseffecten rond je speler."));
+        if ((offeredFlags & ContentWire.POSITIONAL_SOUND) != 0) lines.add(promptText("Can play short sounds nearby.", "Kan korte geluiden in je buurt afspelen."));
+        return lines;
     }
 
 }

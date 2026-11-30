@@ -65,6 +65,29 @@ public final class ServerLayerClient implements ClientModInitializer {
         content.drawProgress(graphics, font, width, centerY);
     }
 
+    public static boolean awaitingWorldConsent() {
+        return content != null && content.awaitingConsent();
+    }
+
+    public static boolean downloadingWorldContent() {
+        return content != null && content.downloading();
+    }
+
+    public static void cancelWorldDownload() {
+        if (downloadingWorldContent()) content.cancelDownload();
+    }
+
+    public static void acceptWorldContent() { if (content != null) content.acceptOffer(); }
+
+    public static void skipWorldContent() { if (content != null) content.skipOffer(); }
+
+    public static String loadingText(String english, String dutch) { return ClientContent.promptText(english, dutch); }
+
+    public static void drawWorldConsent(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+                                        net.minecraft.client.gui.Font font, int width, int buttonsY) {
+        content.drawConsent(graphics, font, width, buttonsY);
+    }
+
     public static boolean receive(Identifier key, byte[] bytes, Connection connection) {
         if (!key.getNamespace().equals(Protocol.NAMESPACE) || !key.getPath().startsWith("content/")) return false;
         if (content != null && ACTIVE.get() == connection && bytes.length <= ContentWire.CHUNK + 5) {
