@@ -40,7 +40,8 @@ final class ReleaseUpdates {
     private static void check() throws Exception {
         try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NORMAL).build()) {
-            var release = JsonParser.parseString(new String(fetch(client, LATEST, 512 * 1024), StandardCharsets.UTF_8))
+            URI currentRelease = URI.create(LATEST + "?check=" + java.util.UUID.randomUUID());
+            var release = JsonParser.parseString(new String(fetch(client, currentRelease, 512 * 1024), StandardCharsets.UTF_8))
                 .getAsJsonObject();
             String tag = release.get("tag_name").getAsString();
             if (release.get("draft").getAsBoolean() || release.get("prerelease").getAsBoolean()
@@ -145,7 +146,8 @@ final class ReleaseUpdates {
 
     private static byte[] fetch(HttpClient client, URI uri, int limit) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
-            .header("User-Agent", "ServerLayer-ReleaseUpdater").GET().build();
+            .header("User-Agent", "ServerLayer-ReleaseUpdater")
+            .header("Cache-Control", "no-cache").GET().build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (var body = response.body()) {
             if (response.statusCode() != 200) throw new IOException("GitHub returned " + response.statusCode());
