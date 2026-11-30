@@ -22,8 +22,8 @@ import org.bukkit.scheduler.BukkitTask;
 final class PlayContent implements Listener, ServerLayerUi, io.github.realscripter.serverlayer.api.ServerLayerHud, io.github.realscripter.serverlayer.api.ServerLayerFeedback,
         io.github.realscripter.serverlayer.api.ServerLayerMedia {
     private record Key(UUID player, InetSocketAddress address) {}
+    private record Approval(long expires, Pack downloaded, boolean prejoin) {}
     private static final class Session {
-        long requiredDeadline;
         boolean requested;
         boolean accepted;
         boolean sent;
@@ -52,14 +52,14 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     }
 
     private final ServerLayerPlugin plugin;
-    private final Map<Key, Long> approvals = new ConcurrentHashMap<>();
+    private final Map<Key, Approval> approvals = new ConcurrentHashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final java.util.ArrayDeque<UUID> transfers = new java.util.ArrayDeque<>();
     private record Pack(Ui ui, byte[] bytes, byte[] digest, int flags, boolean required) {
         boolean allows(int capability) { return (flags & capability) != 0; }
     }
     private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
-    private Pack pack;
+    private volatile Pack pack;
     private boolean reloading;
     private long reloadAllowedAt;
     private final BukkitTask ticker;
@@ -85,17 +85,71 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         ticker = server.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
     }
 
-    void approve(UUID user, InetSocketAddress address) {
-        if (approvals.size() < 512) approvals.put(new Key(user, address), System.nanoTime() + 30_000_000_000L);
+    boolean requiresDownload() { return pack.required; }
+
+    void configure(io.papermc.paper.connection.PlayerConfigurationConnection connection) {
+        Pack snapshot = pack;
+        var probe = configReply(connection, ContentWire.CONFIG_PROBE, 5);
+        if (!connection.isConnected()) return;
+        boolean prejoin = acknowledged(probe);
+        Pack downloaded = null;
+        if (prejoin) {
+            var manifest = ByteBuffer.allocate(ContentWire.MANIFEST_SIZE)
+                .put((byte) (snapshot.required ? ContentWire.REQUIRED_MANIFEST : 0))
+                .putInt(snapshot.bytes.length).put((byte) snapshot.flags);
+            ContentWire.putToken(manifest, UUID.randomUUID());
+            connection.storeCookie(configKey(ContentWire.CONFIG_OFFER), manifest.put(snapshot.digest).array());
+            if (acknowledged(configReply(connection, ContentWire.CONFIG_DECISION, 120))) {
+                for (int offset = 0; offset < snapshot.bytes.length && connection.isConnected(); offset += ContentWire.CHUNK) {
+                    int size = Math.min(ContentWire.CHUNK, snapshot.bytes.length - offset);
+                    var frame = ByteBuffer.allocate(5 + size).put((byte) 1).putInt(offset)
+                        .put(snapshot.bytes, offset, size);
+                    connection.storeCookie(configKey(ContentWire.CONFIG_CHUNK), frame.array());
+                }
+                if (connection.isConnected() && acknowledged(configReply(connection, ContentWire.CONFIG_RESULT, 25)))
+                    downloaded = snapshot;
+            }
+        }
+        if (!connection.isConnected()) return;
+        if (pack.required && downloaded != pack) {
+            connection.disconnect(net.kyori.adventure.text.Component.text(prejoin
+                ? "The required ServerLayer download was declined, failed, or changed. Reconnect to try again."
+                : "Update ServerLayer before joining this server. Its download is required."));
+            return;
+        }
+        var key = new Key(connection.getProfile().getId(), connection.getClientAddress());
+        if (approvals.size() < 512)
+            approvals.put(key, new Approval(System.nanoTime() + 30_000_000_000L, downloaded, prejoin));
+    }
+
+    private static org.bukkit.NamespacedKey configKey(String path) {
+        return new org.bukkit.NamespacedKey(Protocol.NAMESPACE, path);
+    }
+
+    private static byte[] configReply(io.papermc.paper.connection.PlayerConfigurationConnection connection,
+                                       String path, int seconds) {
+        return connection.retrieveCookie(configKey(path))
+            .completeOnTimeout(null, seconds, java.util.concurrent.TimeUnit.SECONDS).join();
+    }
+
+    private static boolean acknowledged(byte[] reply) {
+        return reply != null && reply.length == 1 && reply[0] == 1;
     }
 
     @EventHandler public void join(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        Long expiration = approvals.remove(new Key(player.getUniqueId(), player.getAddress()));
-        if (expiration != null && expiration - System.nanoTime() > 0) {
+        Approval approval = approvals.remove(new Key(player.getUniqueId(), player.getAddress()));
+        if (approval != null && approval.expires - System.nanoTime() > 0
+            && (!pack.required || approval.downloaded == pack)) {
             var session = new Session();
-            if (pack.required) session.requiredDeadline = System.nanoTime() + 180_000_000_000L;
+            session.requested = approval.prejoin;
+            session.confirmed = approval.downloaded == pack;
             sessions.put(player.getUniqueId(), session);
+            if (session.confirmed) plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (sessions.get(player.getUniqueId()) != session || !session.confirmed) return;
+                new io.github.realscripter.serverlayer.api.ServerLayerReadyEvent(player).callEvent();
+                if (pack.allows(ContentWire.OPEN_ON_JOIN) && session.token == null) openPack(player);
+            });
         } else if (pack.required) {
             player.kick(net.kyori.adventure.text.Component.text("ServerLayer is required to download this server's content."));
         } else remember("No matching content session for " + player.getName());
@@ -247,7 +301,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
 
     private void tick() {
         long now = System.nanoTime();
-        if (!approvals.isEmpty()) approvals.values().removeIf(expires -> expires - now <= 0);
+        if (!approvals.isEmpty()) approvals.values().removeIf(approval -> approval.expires - now <= 0);
         for (var entry : sessions.entrySet()) {
             Session session = entry.getValue();
             if (session.confirmed && session.menuFrame == null && !session.progressUpdates.isEmpty()) {
@@ -273,16 +327,6 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                 if (player == null) continue;
                 send(player, "serverlayer:hud", HudWire.encode(java.util.List.copyOf(session.hud.values())));
                 session.hudDirty = false;
-            }
-        }
-        if (pack.required) {
-            // Kicking fires PlayerQuitEvent, which removes the session.
-            var expired = sessions.entrySet().stream()
-                .filter(entry -> !entry.getValue().confirmed && now - entry.getValue().requiredDeadline >= 0)
-                .map(Map.Entry::getKey).toList();
-            for (UUID id : expired) {
-                Player player = plugin.getServer().getPlayer(id);
-                if (player != null) player.kick(net.kyori.adventure.text.Component.text("Required ServerLayer download timed out. Reconnect to try again."));
             }
         }
         // Up to four chunks per tick, round-robin, with at most one chunk per connection per tick.

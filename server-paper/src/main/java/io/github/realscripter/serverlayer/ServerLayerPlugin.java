@@ -44,12 +44,12 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         content = new PlayContent(this);
         accepting = true;
-        getLogger().info("ServerLayer " + Protocol.VERSION + " ready. Connection mode: " + connectionMode + " (supported: " + supportedConnection + ")");
+        getLogger().info("ServerLayer " + getPluginMeta().getVersion() + " ready. Connection mode: " + connectionMode + " (supported: " + supportedConnection + ")");
     }
 
     @EventHandler public void configure(AsyncPlayerConnectionConfigureEvent event) {
         var connection = event.getConnection();
-        if (!supportedConnection && !required) return;
+        if (!supportedConnection && !required && !content.requiresDownload()) return;
         if (!accepting || !supportedConnection) {
             connection.disconnect(Component.text("ServerLayer requires Minecraft 26.3 with a direct connection or authenticated Velocity modern forwarding."));
             return;
@@ -66,8 +66,8 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
             if (reply == null) handshake.abort();
             else handshake.accept(reply, System.nanoTime());
             if (accepting && handshake.result().join())
-                content.approve(connection.getProfile().getId(), connection.getClientAddress());
-            if (required && connection.isConnected() &&
+                content.configure(connection);
+            if ((required || content.requiresDownload()) && connection.isConnected() &&
                 (!accepting || !handshake.result().join())) {
                 connection.disconnect(compatibilityMessage(reply == null));
             }
@@ -78,7 +78,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private static Component compatibilityMessage(boolean missing) {
+    private Component compatibilityMessage(boolean missing) {
         return Component.text("ServerLayer", NamedTextColor.AQUA)
             .append(Component.text("\n\n"))
             .append(Component.text(missing ? "ServerLayer is required to join this server."
@@ -86,7 +86,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
             .append(Component.text("\n\nMinecraft  ", NamedTextColor.GRAY))
             .append(Component.text(Protocol.MINECRAFT, NamedTextColor.WHITE))
             .append(Component.text("\nServerLayer  ", NamedTextColor.GRAY))
-            .append(Component.text(Protocol.VERSION, NamedTextColor.WHITE))
+            .append(Component.text(getPluginMeta().getVersion(), NamedTextColor.WHITE))
             .append(Component.text("\n\nInstall the matching client mod and reconnect.", NamedTextColor.GRAY))
             .append(Component.text("\ngithub.com/realscripter/ServerLayer/releases", NamedTextColor.AQUA));
     }
@@ -159,7 +159,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
         if (args.length == 1 && args[0].equals("reload")) { content.reload(sender); return true; }
         if (args.length == 1 && args[0].equals("log")) { content.log(sender); return true; }
         if (args.length > 1 || (args.length == 1 && !args[0].equals("status") && !args[0].equals("version"))) return false;
-        sender.sendMessage("ServerLayer " + Protocol.VERSION + " · Minecraft " + Protocol.MINECRAFT
+        sender.sendMessage("ServerLayer " + getPluginMeta().getVersion() + " · Minecraft " + Protocol.MINECRAFT
             + " · Required: " + required + " · Connection: " + connectionMode + " · Supported: " + supportedConnection + " · Pending: " + (MAX_PENDING - permits.availablePermits()));
         return true;
     }

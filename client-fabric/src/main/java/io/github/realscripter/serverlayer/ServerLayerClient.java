@@ -52,44 +52,24 @@ public final class ServerLayerClient implements ClientModInitializer {
         return content == null ? 0 : content.motionBlurStrength(minecraft);
     }
 
-    public static boolean holdWorldScreen(net.minecraft.client.Minecraft minecraft) {
-        return content != null && content.holdWorldScreen(minecraft);
+    public static boolean configurationFrame(Identifier key, byte[] bytes, Connection connection) {
+        String path = key.getPath();
+        if (!key.getNamespace().equals(Protocol.NAMESPACE)
+            || !(path.equals(ContentWire.CONFIG_OFFER) || path.equals(ContentWire.CONFIG_CHUNK))) return false;
+        if (content != null && ACTIVE.get() == connection && bytes.length <= ContentWire.CHUNK + 5) {
+            var minecraft = net.minecraft.client.Minecraft.getInstance();
+            minecraft.execute(() -> content.configurationFrame(minecraft, connection, path, bytes));
+        }
+        return true;
     }
 
-    public static boolean drawingWorldContent(net.minecraft.client.Minecraft minecraft) {
-        return content != null && content.drawingWorldContent(minecraft);
-    }
-
-    public static void drawWorldContent(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
-                                        net.minecraft.client.gui.Font font, int width, int centerY) {
-        content.drawProgress(graphics, font, width, centerY);
-    }
-
-    public static boolean requiresWorldDownload() {
-        return content != null && content.requiresDownload();
-    }
-
-    public static boolean awaitingWorldConsent() {
-        return content != null && content.awaitingConsent();
-    }
-
-    public static boolean downloadingWorldContent() {
-        return content != null && content.downloading();
-    }
-
-    public static void cancelWorldDownload() {
-        if (downloadingWorldContent()) content.cancelDownload();
-    }
-
-    public static void acceptWorldContent() { if (content != null) content.acceptOffer(); }
-
-    public static void skipWorldContent() { if (content != null) content.skipOffer(); }
-
-    public static String loadingText(String english, String dutch) { return ClientContent.promptText(english, dutch); }
-
-    public static void drawWorldConsent(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
-                                        net.minecraft.client.gui.Font font, int width, int buttonsY) {
-        content.drawConsent(graphics, font, width, buttonsY);
+    public static boolean configurationRequest(Identifier key, Connection connection) {
+        String path = key.getPath();
+        if (!key.getNamespace().equals(Protocol.NAMESPACE) || !(path.equals(ContentWire.CONFIG_PROBE)
+            || path.equals(ContentWire.CONFIG_DECISION) || path.equals(ContentWire.CONFIG_RESULT))) return false;
+        if (content != null && ACTIVE.get() == connection)
+            net.minecraft.client.Minecraft.getInstance().execute(() -> content.configurationRequest(connection, key));
+        return true;
     }
 
     public static boolean receive(Identifier key, byte[] bytes, Connection connection) {

@@ -16,14 +16,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 final class ClientContent {
-    private static final long DOWNLOAD_IDLE_NANOS = 20_000_000_000L;
-    private static final long DOWNLOAD_MAX_NANOS = 120_000_000_000L;
+    private static final long MENU_IDLE_NANOS = 20_000_000_000L;
     private final java.util.function.Supplier<Connection> active;
     private Connection session;
     private boolean requested, complete, hideVanilla;
     private byte[] data, hash;
-    private int received, waitTicks;
-    private long shownAt, lastChunkAt;
+    private int received;
+    private boolean configuring;
+    private Identifier decisionRequest;
+    private byte decision;
     private boolean consentRevoked;
     private boolean requiredDownload;
     private Ui packedUi;
@@ -37,7 +38,6 @@ final class ClientContent {
     private java.util.List<HudWire.Row> hud = java.util.List.of();
     private int uiOffset;
     private int offeredSize, offeredFlags;
-    private UUID offer;
     private ServerMusicTrack music, outgoingMusic;
     private long nextMusic;
     private boolean musicMuted;
@@ -377,7 +377,7 @@ final class ClientContent {
             return;
         }
         if (path.equals("content/content")) {
-            accept(minecraft, bytes);
+            accept(bytes);
         } else if (path.equals("content/refresh")) {
             long now = System.nanoTime();
             if (bytes.length != 0 || !requested || (lastRefresh != 0 && now - lastRefresh < 1_000_000_000L)) return;
@@ -424,7 +424,6 @@ final class ClientContent {
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
         requiredDownload = false;
-        offer = null;
         data = hash = uiFrame = null;
         uiOffset = 0;
         hud = java.util.List.of();
@@ -433,39 +432,63 @@ final class ClientContent {
         pendingToken = null;
         pendingProgress.clear();
         pendingLabels.clear();
-        received = waitTicks = 0;
-        lastChunkAt = 0;
+        received = 0;
+        configuring = false;
+        decisionRequest = null;
+        decision = -1;
     }
 
-    boolean holdWorldScreen(Minecraft minecraft) {
-        if (!connected(minecraft) || minecraft.player == null || minecraft.level == null) return false;
-        if (session != active.get()) {
-            consentRevoked = false;
+    void configurationFrame(Minecraft minecraft, Connection connection, String path, byte[] bytes) {
+        if (active.get() != connection || !connection.isConnected()) return;
+        if (path.equals(ContentWire.CONFIG_OFFER)) {
+            if (session == connection && configuring) return;
             resetTransfer();
-            session = active.get();
-            hideVanilla = false;
+            session = connection;
+            consentRevoked = false;
+            requested = configuring = true;
+            accept(bytes);
+            if (awaitingConsent()) minecraft.gui.setScreen(new PreJoinContentScreen(this, connection));
+        } else if (session == connection && configuring) {
+            accept(bytes);
         }
-        if (consentRevoked) return false;
-        if (!requested) {
-            requested = true;
-            send("ready-required-aware");
-            send("ready");
-        }
-        return !complete;
     }
 
-    boolean drawingWorldContent(Minecraft minecraft) {
-        return connected(minecraft) && requested && !complete;
+    void configurationRequest(Connection connection, Identifier key) {
+        if (active.get() != connection || !connection.isConnected()) return;
+        String path = key.getPath();
+        if (path.equals(ContentWire.CONFIG_PROBE)) {
+            answerConfiguration(connection, key, true);
+        } else if (path.equals(ContentWire.CONFIG_RESULT)) {
+            answerConfiguration(connection, key, session == connection && configuring && packedUi != null);
+        } else if (session == connection && configuring && decision < 0 && !complete) {
+            decisionRequest = key;
+        } else {
+            answerConfiguration(connection, key, session == connection && configuring && decision == 1);
+        }
+    }
+
+    private static void answerConfiguration(Connection connection, Identifier key, boolean approved) {
+        connection.send(new net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket(
+            key, new byte[]{(byte) (approved ? 1 : 0)}));
+    }
+
+    private void answerDecision(boolean approved) {
+        decision = (byte) (approved ? 1 : 0);
+        if (decisionRequest != null) {
+            answerConfiguration(session, decisionRequest, approved);
+            decisionRequest = null;
+        }
     }
 
     private void tick(Minecraft minecraft) {
         long now = System.nanoTime();
-        if (uiFrame != null && now - lastMenuChunkAt >= DOWNLOAD_IDLE_NANOS) {
+        if (uiFrame != null && now - lastMenuChunkAt >= MENU_IDLE_NANOS) {
             uiFrame = null;
             uiOffset = 0;
         }
         if ((music != null || outgoingMusic != null) && connected(minecraft)) tickMusic(minecraft, now);
         if (!connected(minecraft)) {
+            if (configuring && session == active.get() && session.isConnected()) return;
             if (session != null) {
                 resetTransfer();
                 session = null;
@@ -482,12 +505,7 @@ final class ClientContent {
             hideVanilla = false;
         }
         if (consentRevoked) return;
-        if (requested && !complete) {
-            boolean timedOut = data != null
-                ? now - lastChunkAt >= DOWNLOAD_IDLE_NANOS || now - shownAt >= DOWNLOAD_MAX_NANOS
-                : offeredSize == 0 && ++waitTicks >= 40;
-            if (timedOut) cancelDownload();
-        }
+        configuring = false;
         if (complete && (minecraft.gui.screen() == null || minecraft.gui.screen() instanceof CanvasScreen) && pendingUi != null) {
             if (System.nanoTime() - lastAutomaticOpen < 500_000_000L) { pendingUi = null; return; }
             UUID token = pendingToken;
@@ -552,7 +570,7 @@ final class ClientContent {
 
     void cancelDownload() {
         if (complete) return;
-        if (data != null && offer != null) send("cancel/" + offer);
+        if (configuring && decision < 0) answerDecision(false);
         complete = true;
         data = hash = null;
         if (requiredDownload && session != null && session.isConnected())
@@ -560,7 +578,7 @@ final class ClientContent {
                 "Deze server vereist de ServerLayer-download.")));
     }
 
-    private void accept(Minecraft minecraft, byte[] bytes) {
+    private void accept(byte[] bytes) {
         if (!requested || complete || bytes.length < 5) return;
         try {
             ByteBuffer packet = ByteBuffer.wrap(bytes);
@@ -574,7 +592,7 @@ final class ClientContent {
                     throw new IOException("Invalid manifest");
                 offeredSize = size;
                 offeredFlags = flags;
-                offer = ContentWire.readToken(packet);
+                ContentWire.readToken(packet);
                 hash = new byte[32];
                 packet.get(hash);
                 return;
@@ -586,7 +604,6 @@ final class ClientContent {
             int length = packet.remaining();
             packet.get(data, received, length);
             received += length;
-            lastChunkAt = System.nanoTime();
             if (received != data.length) return;
             MessageDigest fingerprint = MessageDigest.getInstance("SHA-256");
             fingerprint.update((byte) offeredFlags);
@@ -596,7 +613,6 @@ final class ClientContent {
             hideVanilla = (offeredFlags & ContentWire.REPLACE_DISCONNECT) != 0;
             complete = true;
             org.slf4j.LoggerFactory.getLogger("ServerLayer").info("Loaded {} bytes of server content", received);
-            send("loaded/" + offer);
         } catch (IOException | IllegalArgumentException | NoSuchAlgorithmException invalid) {
             org.slf4j.LoggerFactory.getLogger("ServerLayer").warn("Rejected server content after {} bytes ({})", received, invalid.getClass().getSimpleName());
             cancelDownload();
@@ -653,10 +669,9 @@ final class ClientContent {
     }
 
     void acceptOffer() {
-        if (!awaitingConsent() || !connected(Minecraft.getInstance())) return;
+        if (!awaitingConsent() || !configuring || !session.isConnected()) return;
         data = new byte[offeredSize];
-        shownAt = lastChunkAt = System.nanoTime();
-        send("accept/" + offer);
+        answerDecision(true);
     }
 
     void skipOffer() {
@@ -665,7 +680,7 @@ final class ClientContent {
 
     void drawConsent(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int width, int buttonsY) {
         var lines = explanation();
-        String size = String.format(Locale.ROOT, "%.2f MB", offeredSize / 1_000_000.0);
+        String size = String.format(Locale.ROOT, "%.4f MB", offeredSize / 1_000_000.0);
         String heading = requiredDownload
             ? promptText("Server content required to join", "Serverinhoud vereist om te spelen")
             : promptText("Download server content?", "Serverinhoud downloaden?");

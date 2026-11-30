@@ -30,6 +30,11 @@ public final class ContentWire {
     public static boolean musicId(String id) {
         return id.length() <= 96 && id.matches("(?:minecraft:music[.][a-z0-9_.]+|serverlayer:music/[a-z0-9_-]+)");
     }
+    public static final String CONFIG_PROBE = "prejoin/probe";
+    public static final String CONFIG_OFFER = "prejoin/offer";
+    public static final String CONFIG_DECISION = "prejoin/decision";
+    public static final String CONFIG_CHUNK = "prejoin/chunk";
+    public static final String CONFIG_RESULT = "prejoin/result";
     public static final int REQUIRED_MANIFEST = 2;
     public static final int MANIFEST_SIZE = 1 + Integer.BYTES + 1 + 16 + 32;
 

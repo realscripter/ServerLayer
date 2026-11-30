@@ -19,6 +19,11 @@ abstract class ConfigurationCookieMixin {
 
     @Inject(method = "handleStoreCookie", at = @At("HEAD"), cancellable = true)
     private void serverlayer$readContent(net.minecraft.network.protocol.common.ClientboundStoreCookiePacket packet, CallbackInfo callback) {
+        if ((Object) this instanceof ClientConfigurationPacketListenerImpl
+            && ServerLayerClient.configurationFrame(packet.key(), packet.payload(), connection)) {
+            callback.cancel();
+            return;
+        }
         if (ServerLayerClient.receive(packet.key(), packet.payload(), connection)) callback.cancel();
     }
 
@@ -26,6 +31,7 @@ abstract class ConfigurationCookieMixin {
     private void serverlayer$answerChallenge(ClientboundCookieRequestPacket packet, CallbackInfo callback) {
         if (ServerLayerClient.answerContent(packet.key(), connection)) { callback.cancel(); return; }
         if ((Object) this instanceof ClientConfigurationPacketListenerImpl &&
-            ServerLayerClient.answer(packet.key(), connection)) callback.cancel();
+            (ServerLayerClient.configurationRequest(packet.key(), connection)
+                || ServerLayerClient.answer(packet.key(), connection))) callback.cancel();
     }
 }
