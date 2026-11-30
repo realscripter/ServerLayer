@@ -42,6 +42,9 @@ final class ClientContent {
     private java.util.List<HudWire.Row> hud = java.util.List.of();
     private int uiOffset;
     private int offeredSize, offeredFlags;
+    private UUID offerId;
+    private String packageName = "";
+    private String packageDescription = "";
     private ServerMusicTrack music, outgoingMusic;
     private long nextMusic;
     private boolean musicMuted;
@@ -427,6 +430,9 @@ final class ClientContent {
         nextMusic = nextShortSound = nextParticles = 0;
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
+        offerId = null;
+        packageName = "";
+        packageDescription = "";
         requiredDownload = false;
         fullPackage = false;
         installingPack = false;
@@ -455,6 +461,16 @@ final class ClientContent {
             requested = configuring = true;
             accept(bytes);
             if (awaitingConsent()) minecraft.gui.setScreen(new PreJoinContentScreen(this, connection));
+        } else if (session == connection && configuring && path.equals(ContentWire.CONFIG_DETAILS)) {
+            try {
+                OfferDetails details = OfferDetails.decode(bytes);
+                if (details.offer().equals(offerId)) {
+                    packageName = details.name();
+                    packageDescription = details.description();
+                }
+            } catch (IOException invalid) {
+                org.slf4j.LoggerFactory.getLogger("ServerLayer").warn("Invalid server content details");
+            }
         } else if (session == connection && configuring) {
             accept(bytes);
         }
@@ -565,6 +581,8 @@ final class ClientContent {
         if (allows(ContentWire.PARTICLES))
             lines.add(particlesDisabled ? "ServerLayer particles (blocked locally)" : "Particles around your character");
         if (allows(ContentWire.POSITIONAL_SOUND)) lines.add("Short sounds in the world");
+        if (!packageName.isBlank()) lines.add(0, packageName);
+        if (!packageDescription.isBlank()) lines.add(packageDescription);
         if (hideVanilla) lines.add("ServerLayer disconnect button");
         return lines;
     }
@@ -619,7 +637,7 @@ final class ClientContent {
                     throw new IOException("Invalid manifest");
                 offeredSize = size;
                 offeredFlags = flags;
-                ContentWire.readToken(packet);
+                offerId = ContentWire.readToken(packet);
                 hash = new byte[32];
                 packet.get(hash);
                 return;
@@ -780,11 +798,15 @@ final class ClientContent {
     }
 
     void drawConsent(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int width, int buttonsY) {
-        var lines = explanation();
-        String size = String.format(Locale.ROOT, "%.4f MB", offeredSize / 1_000_000.0);
+        var lines = new java.util.ArrayList<String>();
+        if (!packageDescription.isBlank()) lines.add(packageDescription);
+        else lines.addAll(explanation());
+        String size = offeredSize < 10_000 ? offeredSize + " B"
+            : String.format(Locale.ROOT, "%.2f MB", offeredSize / 1_000_000.0);
         String heading = requiredDownload
             ? promptText("Server content required to join", "Serverinhoud vereist om te spelen")
             : promptText("Download server content?", "Serverinhoud downloaden?");
+        if (!packageName.isBlank()) lines.add(0, packageName);
         int textWidth = Math.max(font.width(heading), font.width(size));
         for (String line : lines) textWidth = Math.max(textWidth, font.width(line));
         int textHeight = 26 + lines.size() * 11;

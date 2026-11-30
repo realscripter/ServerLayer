@@ -6,6 +6,9 @@ connection-mode: direct
 ui:
   # Optional filename in plugins/ServerLayer/packs. Empty uses the built-in sample.
   jar: ""
+  # Shown before players accept this package.
+  package-name: "Server content"
+  package-description: "This package adds server content."
   # Optional resource pack ZIP in plugins/ServerLayer/packs. UI JARs may also embed serverlayer/resource-pack.zip.
   resource-pack: ""
   # Require players to accept and load the package before entering the game.

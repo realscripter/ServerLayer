@@ -56,7 +56,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     private final Map<Key, Approval> approvals = new ConcurrentHashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final java.util.ArrayDeque<UUID> transfers = new java.util.ArrayDeque<>();
-    private record Pack(Ui ui, byte[] bytes, byte[] digest, int flags, boolean required, byte[] fullBytes, byte[] fullDigest) {
+    private record Pack(Ui ui, byte[] bytes, byte[] digest, int flags, boolean required, byte[] fullBytes, byte[] fullDigest, String name, String description) {
         boolean allows(int capability) { return (flags & capability) != 0; }
     }
     private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
@@ -109,8 +109,16 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                 : (snapshot.required ? ContentWire.REQUIRED_MANIFEST : 0);
             var manifest = ByteBuffer.allocate(ContentWire.MANIFEST_SIZE)
                 .put((byte) kind).putInt(transfer.length).put((byte) snapshot.flags);
-            ContentWire.putToken(manifest, UUID.randomUUID());
+            UUID offerId = UUID.randomUUID();
+            ContentWire.putToken(manifest, offerId);
             connection.storeCookie(configKey(ContentWire.CONFIG_OFFER), manifest.put(digest).array());
+            try {
+                connection.storeCookie(configKey(ContentWire.CONFIG_DETAILS),
+                    new OfferDetails(offerId, snapshot.name, snapshot.description).encode());
+            } catch (IOException invalid) {
+                connection.disconnect(net.kyori.adventure.text.Component.text("Invalid ServerLayer package details."));
+                return;
+            }
             byte[] decision = configReply(connection,
                 cacheSupported ? ContentWire.CONFIG_CACHE_DECISION : ContentWire.CONFIG_DECISION, 120);
             if (acknowledged(decision)) {
@@ -646,7 +654,11 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             fingerprint.update((byte) flags);
             fullDigest = fingerprint.digest(fullBytes);
         }
-        return new Pack(ui, bytes, digest, flags, config.getBoolean("ui.require-download", false), fullBytes, fullDigest);
+        String packageName = config.getString("ui.package-name", "Server content");
+        String description = config.getString("ui.package-description", "This package adds server content.");
+        new OfferDetails(new UUID(0, 0), packageName, description).encode();
+        return new Pack(ui, bytes, digest, flags, config.getBoolean("ui.require-download", false), fullBytes, fullDigest,
+            packageName, description);
     }
 
     private void remember(String message) {
@@ -685,13 +697,22 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             }
             scheduler.runTask(plugin, () -> {
                 reloading = false;
-                if (pack.required == candidate.required && java.util.Arrays.equals(pack.digest, candidate.digest)
+                if (pack.required == candidate.required && pack.name.equals(candidate.name)
+                    && pack.description.equals(candidate.description) && java.util.Arrays.equals(pack.digest, candidate.digest)
                     && java.util.Arrays.equals(pack.fullDigest, candidate.fullDigest)) {
                     note("Reload finished. UI content is unchanged.");
                     sender.sendMessage("ServerLayer checked the package. No new content.");
                     return;
                 }
+                boolean onlyDetailsChanged = pack.required == candidate.required
+                    && java.util.Arrays.equals(pack.digest, candidate.digest)
+                    && java.util.Arrays.equals(pack.fullDigest, candidate.fullDigest);
                 pack = candidate;
+                if (onlyDetailsChanged) {
+                    note("Package details updated for future connections.");
+                    sender.sendMessage("ServerLayer updated the package name and description.");
+                    return;
+                }
                 transfers.clear();
                 if (candidate.required) {
                     for (UUID id : java.util.List.copyOf(sessions.keySet())) {
