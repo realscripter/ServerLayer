@@ -21,28 +21,37 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
     private boolean required;
     private int timeout;
     private volatile boolean accepting;
-    private volatile boolean directOnly;
+    private volatile boolean supportedConnection;
+    private String connectionMode;
 
     @Override public void onEnable() {
         saveDefaultConfig();
         required = getConfig().getBoolean("required", true);
         timeout = Math.clamp(getConfig().getInt("timeout-seconds", 10), 1, 10);
         var proxies = YamlConfiguration.loadConfiguration(new java.io.File("config/paper-global.yml"));
-        directOnly = Protocol.MINECRAFT.equals(getServer().getMinecraftVersion())
-            && !proxies.getBoolean("proxies.velocity.enabled")
-            && !YamlConfiguration.loadConfiguration(new java.io.File("spigot.yml")).getBoolean("settings.bungeecord")
+        connectionMode = getConfig().getString("connection-mode", "direct");
+        boolean velocity = proxies.getBoolean("proxies.velocity.enabled");
+        boolean legacy = YamlConfiguration.loadConfiguration(new java.io.File("spigot.yml")).getBoolean("settings.bungeecord");
+        boolean supportedMode = switch (connectionMode) {
+            case "direct" -> !velocity;
+            case "velocity" -> velocity && proxies.getBoolean("proxies.velocity.online-mode")
+                && !proxies.getString("proxies.velocity.secret", "").isBlank() && !getServer().getOnlineMode();
+            default -> false;
+        };
+        supportedConnection = supportedMode && !legacy && Protocol.MINECRAFT.equals(getServer().getMinecraftVersion())
             && !getServer().getPluginManager().isPluginEnabled("ViaVersion")
             && !getServer().getPluginManager().isPluginEnabled("ProtocolSupport");
         getServer().getPluginManager().registerEvents(this, this);
         content = new PlayContent(this);
         accepting = true;
-        getLogger().info("ServerLayer " + Protocol.VERSION + " ready. Direct 26.3 configuration: " + directOnly);
+        getLogger().info("ServerLayer " + Protocol.VERSION + " ready. Connection mode: " + connectionMode + " (supported: " + supportedConnection + ")");
     }
 
     @EventHandler public void configure(AsyncPlayerConnectionConfigureEvent event) {
         var connection = event.getConnection();
-        if (!accepting || !directOnly) {
-            connection.disconnect(Component.text("ServerLayer requires a direct Minecraft 26.3 connection."));
+        if (!supportedConnection && !required) return;
+        if (!accepting || !supportedConnection) {
+            connection.disconnect(Component.text("ServerLayer requires Minecraft 26.3 with a direct connection or authenticated Velocity modern forwarding."));
             return;
         }
         if (!permits.tryAcquire()) {
@@ -151,7 +160,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
         if (args.length == 1 && args[0].equals("log")) { content.log(sender); return true; }
         if (args.length > 1 || (args.length == 1 && !args[0].equals("status") && !args[0].equals("version"))) return false;
         sender.sendMessage("ServerLayer " + Protocol.VERSION + " · Minecraft " + Protocol.MINECRAFT
-            + " · Required: " + required + " · Direct: " + directOnly + " · Pending: " + (MAX_PENDING - permits.availablePermits()));
+            + " · Required: " + required + " · Connection: " + connectionMode + " · Supported: " + supportedConnection + " · Pending: " + (MAX_PENDING - permits.availablePermits()));
         return true;
     }
 }

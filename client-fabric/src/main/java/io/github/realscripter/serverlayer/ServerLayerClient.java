@@ -44,6 +44,10 @@ public final class ServerLayerClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(client -> ReleaseUpdates.start());
     }
 
+    public static void backendConfigurationStarted(Connection connection) {
+        if (ACTIVE.compareAndSet(connection, null) && content != null) content.clearBackendState();
+    }
+
     public static int motionBlurStrength(net.minecraft.client.Minecraft minecraft) {
         return content == null ? 0 : content.motionBlurStrength(minecraft);
     }

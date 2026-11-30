@@ -1,5 +1,7 @@
 required: true
 timeout-seconds: 10
+# Use velocity on a Paper backend with authenticated Velocity modern forwarding.
+connection-mode: direct
 
 ui:
   # Optional filename in plugins/ServerLayer/packs. Empty uses the built-in sample.

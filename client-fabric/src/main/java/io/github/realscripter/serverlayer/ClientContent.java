@@ -575,6 +575,13 @@ final class ClientContent {
         consentRevoked = true;
     }
 
+    void clearBackendState() {
+        resetTransfer();
+        session = null;
+        consentRevoked = false;
+        lastAutomaticOpen = resumeUiAt = lastRefresh = nextOfferRequest = 0;
+    }
+
     void terminateSession() {
         cancelDownload();
         resetTransfer();

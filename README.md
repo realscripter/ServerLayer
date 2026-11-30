@@ -6,7 +6,11 @@ ServerLayer is a dependency for Minecraft projects. Its Paper plugin and Fabric 
 
 1. Get the matching Fabric and Paper JARs from [Releases](https://github.com/realscripter/ServerLayer/releases).
 2. On Minecraft **26.3**, put the Fabric JAR and Fabric API in `mods/`. Use Fabric Loader 0.20.1 or newer.
-3. Put the Paper JAR in `plugins/` on a directly connected Paper **26.3** server running **Java 25**. Start the server and join.
+3. Put the Paper JAR in `plugins/` on a Paper **26.3** server running **Java 25**. Start the server and join.
+
+## Velocity
+
+Install ServerLayer on the Paper backends that use it. Set `connection-mode: velocity` in `plugins/ServerLayer/config.yml` on each of those backends. Velocity must use authenticated modern forwarding and the backend must use the matching forwarding secret. Keep backend ports private. Use Minecraft 26.3 end to end. Restart Paper after changing the connection mode. [Velocity forwarding setup](https://docs.papermc.io/velocity/player-information-forwarding/)
 
 ## Add content
 

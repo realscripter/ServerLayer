@@ -2,7 +2,6 @@ package io.github.realscripter.serverlayer.mixin;
 
 import com.mojang.blaze3d.resource.CrossFrameResourcePool;
 import io.github.realscripter.serverlayer.ServerLayerClient;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelTargetBundle;
@@ -25,7 +24,7 @@ abstract class MotionBlurMixin {
     @Unique private float serverlayer$pitch;
 
     @Inject(method = "renderLevel", at = @At("TAIL"))
-    private void serverlayer$blurOnCameraMotion(DeltaTracker tick, CallbackInfo callback) {
+    private void serverlayer$blurOnCameraMotion(CallbackInfo callback) {
         int strength = ServerLayerClient.motionBlurStrength(minecraft);
         if (strength == 0 || minecraft.gui.screen() != null || minecraft.options.getMenuBackgroundBlurriness() == 0) {
             serverlayer$tracking = false;
