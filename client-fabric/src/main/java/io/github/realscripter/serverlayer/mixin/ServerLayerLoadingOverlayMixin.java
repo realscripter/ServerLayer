@@ -13,16 +13,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LoadingOverlay.class)
 abstract class ServerLayerLoadingOverlayMixin {
-    @Shadow @Final private boolean fadeIn;
-    @Shadow private long fadeInStart;
     @Shadow @Final private net.minecraft.server.packs.resources.ReloadInstance reload;
 
-    @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void serverlayer$showContentLoading(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
                                                  float tick, CallbackInfo callback) {
         if (!ServerLayerClient.installingServerContent()) return;
-        // The vanilla renderer initializes this timestamp before the overlay tick can complete.
-        if (fadeIn && fadeInStart == -1L) fadeInStart = net.minecraft.util.Util.getMillis();
         graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0xFF101010);
         var font = Minecraft.getInstance().font;
         int middle = graphics.guiWidth() / 2;
@@ -41,6 +37,5 @@ abstract class ServerLayerLoadingOverlayMixin {
             middle - 74, buttonY, 148, 20);
         graphics.centeredText(font, net.minecraft.network.chat.Component.translatable("menu.disconnect"),
             middle, buttonY + 6, 0xFFFFFFFF);
-        callback.cancel();
     }
 }
