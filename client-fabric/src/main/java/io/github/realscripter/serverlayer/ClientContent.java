@@ -490,6 +490,7 @@ final class ClientContent {
     private byte configurationDecision(Identifier key) {
         if (decision != 1) return 0;
         if (key.getPath().equals(ContentWire.CONFIG_CACHE_DECISION) && loadCachedContent()) return 2;
+        if (data == null) data = new byte[offeredSize];
         return 1;
     }
 
@@ -665,7 +666,7 @@ final class ClientContent {
         if (fullPackage) {
             var contentPackage = FullContentWire.decode(bytes);
             packedUi = ContentWire.decode(contentPackage.ui());
-            installResourcePack(contentPackage.archive());
+            installResourcePack(contentPackage);
         } else {
             packedUi = ContentWire.decode(bytes);
             complete = true;
@@ -675,13 +676,18 @@ final class ClientContent {
 
     boolean installingResourcePack() { return installingPack; }
 
-    private void installResourcePack(byte[] archive) throws IOException {
+    private void installResourcePack(FullContentWire.Package contentPackage) throws IOException {
         var client = Minecraft.getInstance();
         var directory = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("serverlayer-content-cache");
         java.nio.file.Files.createDirectories(directory);
         var path = java.nio.file.Files.createTempFile(directory, "resource-", ".zip");
         path.toFile().deleteOnExit();
-        java.nio.file.Files.write(path, archive);
+        try (var output = java.nio.file.Files.newOutputStream(path)) {
+            output.write(contentPackage.payload(), contentPackage.archiveOffset(), contentPackage.archiveSize());
+        } catch (IOException failure) {
+            java.nio.file.Files.deleteIfExists(path);
+            throw failure;
+        }
         Connection expected = session;
         installingPack = true;
         var source = client.getDownloadedPackSource();
@@ -761,12 +767,11 @@ final class ClientContent {
     boolean downloading() { return !complete && data != null; }
 
     boolean awaitingConsent() {
-        return !complete && offeredSize > 0 && data == null;
+        return !complete && offeredSize > 0 && data == null && decision < 0;
     }
 
     void acceptOffer() {
         if (!awaitingConsent() || !configuring || !session.isConnected()) return;
-        data = new byte[offeredSize];
         answerDecision(true);
     }
 

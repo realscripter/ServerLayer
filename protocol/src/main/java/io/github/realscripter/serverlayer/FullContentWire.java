@@ -1,41 +1,34 @@
 package io.github.realscripter.serverlayer;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 
-/** The validated UI description and the complete server-provided archive. */
+/** A validated UI description followed by the complete resource pack. */
 public final class FullContentWire {
     private static final int MAGIC = 0x534c5031;
+    private static final int HEADER_SIZE = 12;
 
     private FullContentWire() {}
 
-    public record Package(byte[] ui, byte[] archive) {}
+    public record Package(byte[] ui, byte[] payload, int archiveOffset, int archiveSize) {}
 
     public static byte[] encode(byte[] ui, byte[] archive) throws IOException {
         validateSizes(ui.length, archive.length);
-        var buffer = new ByteArrayOutputStream(12 + ui.length + archive.length);
-        try (var output = new DataOutputStream(buffer)) {
-            output.writeInt(MAGIC);
-            output.writeInt(ui.length);
-            output.writeInt(archive.length);
-            output.write(ui);
-            output.write(archive);
-        }
-        return buffer.toByteArray();
+        return ByteBuffer.allocate(HEADER_SIZE + ui.length + archive.length)
+            .putInt(MAGIC).putInt(ui.length).putInt(archive.length).put(ui).put(archive).array();
     }
 
     public static Package decode(byte[] payload) throws IOException {
-        try (var input = new DataInputStream(new ByteArrayInputStream(payload))) {
-            if (input.readInt() != MAGIC) throw new IOException("Invalid content package");
-            int uiSize = input.readInt();
-            int archiveSize = input.readInt();
-            validateSizes(uiSize, archiveSize);
-            if ((long) uiSize + archiveSize != input.available()) throw new IOException("Invalid content lengths");
-            return new Package(input.readNBytes(uiSize), input.readNBytes(archiveSize));
-        }
+        if (payload.length < HEADER_SIZE) throw new IOException("Truncated content header");
+        ByteBuffer input = ByteBuffer.wrap(payload);
+        if (input.getInt() != MAGIC) throw new IOException("Invalid content package");
+        int uiSize = input.getInt();
+        int archiveSize = input.getInt();
+        validateSizes(uiSize, archiveSize);
+        if ((long) uiSize + archiveSize != input.remaining()) throw new IOException("Invalid content lengths");
+        byte[] ui = new byte[uiSize];
+        input.get(ui);
+        return new Package(ui, payload, HEADER_SIZE + uiSize, archiveSize);
     }
 
     private static void validateSizes(int uiSize, int archiveSize) throws IOException {
