@@ -16,8 +16,13 @@ abstract class ServerLayerLoadingOverlayMixin {
                                                  float tick, CallbackInfo callback) {
         if (!ServerLayerClient.installingServerContent()) return;
         graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0xFF101010);
-        ServerLayerClient.drawServerContent(graphics, Minecraft.getInstance().font,
-            graphics.guiWidth(), graphics.guiHeight());
+        var font = Minecraft.getInstance().font;
+        ServerLayerClient.drawServerContent(graphics, font, graphics.guiWidth(), graphics.guiHeight());
+        int middle = graphics.guiWidth() / 2;
+        int buttonY = Math.min(graphics.guiHeight() - 24, graphics.guiHeight() / 2 + 55);
+        graphics.fill(middle - 74, buttonY, middle + 74, buttonY + 20, 0xFF707070);
+        graphics.centeredText(font, net.minecraft.network.chat.Component.translatable("menu.disconnect"),
+            middle, buttonY + 6, 0xFFFFFFFF);
         callback.cancel();
     }
 }

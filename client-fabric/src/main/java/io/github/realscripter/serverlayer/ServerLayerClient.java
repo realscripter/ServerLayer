@@ -56,6 +56,12 @@ public final class ServerLayerClient implements ClientModInitializer {
         return content != null && content.installingResourcePack();
     }
 
+    public static void disconnectDuringContentLoad() {
+        var client = net.minecraft.client.Minecraft.getInstance();
+        if (installingServerContent() && client.gui.screen() instanceof PreJoinContentScreen screen)
+            screen.onClose();
+    }
+
     public static void drawServerContent(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
                                          net.minecraft.client.gui.Font font, int width, int height) {
         content.drawProgress(graphics, font, width, height / 2);
