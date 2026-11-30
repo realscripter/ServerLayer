@@ -7,14 +7,14 @@ import java.util.Arrays;
 
 public final class Protocol {
     public static final String MINECRAFT = "26.3";
-    public static final String VERSION = "0.4.2";
+    public static final String VERSION = "0.4.3";
     public static final String NAMESPACE = "serverlayer";
     public static final String COOKIE_PREFIX = "handshake/";
     public static final int NONCE_SIZE = 32;
     public static final int PACKET_SIZE = 10 + NONCE_SIZE;
     private static final int MAGIC = 0x534C4159;
     private static final int REVISION = 1;
-    private static final int RELEASE_AND_CAPABILITIES = 0x00040200; // 0.4.2, no optional capabilities
+    private static final int RELEASE_AND_CAPABILITIES = 0x00040300; // 0.4.3, no optional capabilities
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private Protocol() {}

@@ -69,14 +69,74 @@ final class ReleaseUpdates {
                         Files.deleteIfExists(temporary);
                     }
                 }
-                LoggerFactory.getLogger("ServerLayer").info("Update {} ready in {}. Update Paper and Fabric together.", tag, directory);
+                if (!compatible(destination, tag.substring(1))) {
+                    LoggerFactory.getLogger("ServerLayer").warn("Release {} does not match this Minecraft profile.", tag);
+                    return;
+                }
+                boolean scheduled = scheduleInstall(destination, digest.substring("sha256:".length()), directory);
+                LoggerFactory.getLogger("ServerLayer").info("Update {} ready in {}. Install after exit: {}. Update Paper too.",
+                    tag, directory, scheduled);
                 Minecraft minecraft = Minecraft.getInstance();
                 minecraft.execute(() -> SystemToast.add(minecraft.gui.toastManager(), new SystemToast.SystemToastId(),
                     Component.literal("ServerLayer " + tag + " downloaded"),
-                    Component.literal("See serverlayer-updates. Update Paper too.")));
+                    Component.literal(scheduled ? "Installs after exit. Update Paper too." : "See serverlayer-updates. Update Paper too.")));
                 return;
             }
         }
+    }
+
+    private static boolean compatible(Path candidate, String releaseVersion) throws Exception {
+        try (var archive = new java.util.zip.ZipFile(candidate.toFile())) {
+            var entry = archive.getEntry("fabric.mod.json");
+            if (entry == null) return false;
+            byte[] data;
+            try (var stream = archive.getInputStream(entry)) { data = stream.readNBytes(65_537); }
+            if (data.length > 65_536) return false;
+            var metadata = JsonParser.parseString(new String(data, StandardCharsets.UTF_8)).getAsJsonObject();
+            if (!"serverlayer".equals(metadata.get("id").getAsString())
+                || !releaseVersion.equals(metadata.get("version").getAsString())
+                || !"client".equals(metadata.get("environment").getAsString())) return false;
+            var dependencies = metadata.getAsJsonObject("depends");
+            var loader = FabricLoader.getInstance();
+            for (String id : java.util.List.of("minecraft", "fabricloader", "fabric-api", "java"))
+                if (!dependencies.has(id)) return false;
+            for (var dependency : dependencies.entrySet()) {
+                var installed = loader.getModContainer(dependency.getKey());
+                if (installed.isEmpty() || !dependency.getValue().isJsonPrimitive()
+                    || !net.fabricmc.loader.api.metadata.version.VersionPredicate.parse(dependency.getValue().getAsString())
+                        .test(installed.get().getMetadata().getVersion())) return false;
+            }
+            return true;
+        }
+    }
+
+    private static boolean scheduleInstall(Path candidate, String expectedHash, Path updateDirectory) throws Exception {
+        var loader = FabricLoader.getInstance();
+        var origin = loader.getModContainer("serverlayer").orElseThrow().getOrigin();
+        if (origin.getKind() != net.fabricmc.loader.api.metadata.ModOrigin.Kind.PATH || origin.getPaths().size() != 1)
+            return false;
+        Path installed = origin.getPaths().getFirst().toAbsolutePath().normalize();
+        Path mods = loader.getGameDir().resolve("mods").toAbsolutePath().normalize();
+        if (!mods.equals(installed.getParent()) || !installed.getFileName().toString().endsWith(".jar")
+            || !Files.isRegularFile(installed, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
+
+        Path helper = Files.createTempDirectory(updateDirectory, "installer-").toAbsolutePath();
+        String resource = InstallAfterExit.class.getName().replace('.', '/') + ".class";
+        Path executableClass = helper.resolve(resource);
+        Files.createDirectories(executableClass.getParent());
+        try (var input = ReleaseUpdates.class.getResourceAsStream("/" + resource)) {
+            if (input == null) return false;
+            Files.copy(input, executableClass);
+        }
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        Path java = Path.of(System.getProperty("java.home"), "bin", windows ? "javaw.exe" : "java");
+        new ProcessBuilder(java.toString(), "-cp", helper.toString(), InstallAfterExit.class.getName(),
+            Long.toString(ProcessHandle.current().pid()), candidate.toAbsolutePath().toString(), installed.toString(),
+            expectedHash, InstallAfterExit.digest(installed))
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .redirectError(ProcessBuilder.Redirect.appendTo(updateDirectory.resolve("install.log").toFile()))
+            .start();
+        return true;
     }
 
     private static boolean matches(byte[] bytes, String digest) throws Exception {
