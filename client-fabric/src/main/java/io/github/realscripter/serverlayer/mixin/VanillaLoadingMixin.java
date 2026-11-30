@@ -58,6 +58,9 @@ abstract class VanillaLoadingMixin extends Screen {
 
         boolean consent = ServerLayerClient.awaitingWorldConsent();
         serverlayer$accept.visible = serverlayer$accept.active = consent;
+        serverlayer$skip.setMessage(Component.literal(ServerLayerClient.requiresWorldDownload()
+            ? ServerLayerClient.loadingText("Decline and leave", "Weigeren en verlaten")
+            : ServerLayerClient.loadingText("Skip", "Overslaan")));
         serverlayer$skip.visible = serverlayer$skip.active = consent;
         serverlayer$cancel.visible = serverlayer$cancel.active = ServerLayerClient.downloadingWorldContent();
         if (consent) ServerLayerClient.drawWorldConsent(graphics, font, width, consentY);

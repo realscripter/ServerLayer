@@ -23,6 +23,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         io.github.realscripter.serverlayer.api.ServerLayerMedia {
     private record Key(UUID player, InetSocketAddress address) {}
     private static final class Session {
+        long requiredDeadline;
         boolean requested;
         boolean accepted;
         boolean sent;
@@ -54,7 +55,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     private final Map<Key, Long> approvals = new ConcurrentHashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final java.util.ArrayDeque<UUID> transfers = new java.util.ArrayDeque<>();
-    private record Pack(Ui ui, byte[] bytes, byte[] digest, int flags) {
+    private record Pack(Ui ui, byte[] bytes, byte[] digest, int flags, boolean required) {
         boolean allows(int capability) { return (flags & capability) != 0; }
     }
     private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
@@ -91,9 +92,13 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
     @EventHandler public void join(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         Long expiration = approvals.remove(new Key(player.getUniqueId(), player.getAddress()));
-        if (expiration != null && expiration - System.nanoTime() > 0)
-            sessions.put(player.getUniqueId(), new Session());
-        else remember("No matching content session for " + player.getName());
+        if (expiration != null && expiration - System.nanoTime() > 0) {
+            var session = new Session();
+            if (pack.required) session.requiredDeadline = System.nanoTime() + 180_000_000_000L;
+            sessions.put(player.getUniqueId(), session);
+        } else if (pack.required) {
+            player.kick(net.kyori.adventure.text.Component.text("ServerLayer is required to download this server's content."));
+        } else remember("No matching content session for " + player.getName());
     }
 
     @EventHandler public void quit(PlayerQuitEvent event) {
@@ -106,7 +111,13 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         if (!(event.getCommonConnection() instanceof io.papermc.paper.connection.PlayerGameConnection game)
             || !event.getIdentifier().namespace().equals(Protocol.NAMESPACE)) return;
         String value = event.getIdentifier().value();
-        if (value.equals("ready")) {
+        if (value.equals("ready-required-aware") || value.equals("ready")) {
+            if (pack.required && value.equals("ready")) {
+                var session = sessions.get(game.getPlayer().getUniqueId());
+                if (session != null && !session.requested)
+                    game.getPlayer().kick(net.kyori.adventure.text.Component.text("Update ServerLayer to download the required server content."));
+                return;
+            }
             receive(ContentWire.READY, game.getPlayer(), new byte[]{1});
         } else if (value.equals("reoffer")) {
             Player player = game.getPlayer();
@@ -146,6 +157,10 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                 !ContentWire.matchesOffer(value, "cancel/", session.offer)) return;
             transfers.remove(id);
             session.sent = false;
+            if (pack.required) {
+                player.kick(net.kyori.adventure.text.Component.text("This server requires the ServerLayer download."));
+                return;
+            }
             remember("Download canceled by " + player.getName());
         } else if (value.startsWith("loaded/")) {
             Player player = game.getPlayer();
@@ -212,7 +227,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             byte flags = (byte) pack.flags;
             session.offer = UUID.randomUUID();
             var header = ByteBuffer.allocate(ContentWire.MANIFEST_SIZE)
-                .put((byte) 0).putInt(pack.bytes.length).put(flags);
+                .put((byte) (pack.required ? ContentWire.REQUIRED_MANIFEST : 0)).putInt(pack.bytes.length).put(flags);
             ContentWire.putToken(header, session.offer);
             send(player, ContentWire.CONTENT, header.put(pack.digest).array());
             return;
@@ -258,6 +273,16 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
                 if (player == null) continue;
                 send(player, "serverlayer:hud", HudWire.encode(java.util.List.copyOf(session.hud.values())));
                 session.hudDirty = false;
+            }
+        }
+        if (pack.required) {
+            // Kicking fires PlayerQuitEvent, which removes the session.
+            var expired = sessions.entrySet().stream()
+                .filter(entry -> !entry.getValue().confirmed && now - entry.getValue().requiredDeadline >= 0)
+                .map(Map.Entry::getKey).toList();
+            for (UUID id : expired) {
+                Player player = plugin.getServer().getPlayer(id);
+                if (player != null) player.kick(net.kyori.adventure.text.Component.text("Required ServerLayer download timed out. Reconnect to try again."));
             }
         }
         // Up to four chunks per tick, round-robin, with at most one chunk per connection per tick.
@@ -512,7 +537,7 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
         if (config.getBoolean("features.positional-sound", false)) flags |= ContentWire.POSITIONAL_SOUND;
         var fingerprint = MessageDigest.getInstance("SHA-256");
         fingerprint.update((byte) flags);
-        return new Pack(ui, bytes, fingerprint.digest(bytes), flags);
+        return new Pack(ui, bytes, fingerprint.digest(bytes), flags, config.getBoolean("ui.require-download", false));
     }
 
     private void remember(String message) {
@@ -551,13 +576,19 @@ final class PlayContent implements Listener, ServerLayerUi, io.github.realscript
             }
             scheduler.runTask(plugin, () -> {
                 reloading = false;
-                if (java.util.Arrays.equals(pack.digest, candidate.digest)) {
+                if (pack.required == candidate.required && java.util.Arrays.equals(pack.digest, candidate.digest)) {
                     note("Reload finished. UI content is unchanged.");
                     sender.sendMessage("ServerLayer checked the package. No new content.");
                     return;
                 }
                 pack = candidate;
                 transfers.clear();
+                if (candidate.required) {
+                    for (UUID id : java.util.List.copyOf(sessions.keySet())) {
+                        Player player = plugin.getServer().getPlayer(id);
+                        if (player != null) player.kick(net.kyori.adventure.text.Component.text("Server content changed. Reconnect to download the required package."));
+                    }
+                }
                 sessions.forEach((id, session) -> {
                     boolean hadRequested = session.requested;
                     session.offset = 0;

@@ -65,6 +65,10 @@ public final class ServerLayerClient implements ClientModInitializer {
         content.drawProgress(graphics, font, width, centerY);
     }
 
+    public static boolean requiresWorldDownload() {
+        return content != null && content.requiresDownload();
+    }
+
     public static boolean awaitingWorldConsent() {
         return content != null && content.awaitingConsent();
     }

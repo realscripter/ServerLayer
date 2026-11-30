@@ -25,6 +25,7 @@ final class ClientContent {
     private int received, waitTicks;
     private long shownAt, lastChunkAt;
     private boolean consentRevoked;
+    private boolean requiredDownload;
     private Ui packedUi;
     private Ui pendingUi;
     private UUID pendingToken;
@@ -422,6 +423,7 @@ final class ClientContent {
         nextMusic = nextShortSound = nextParticles = 0;
         requested = complete = hideVanilla = false;
         offeredSize = offeredFlags = 0;
+        requiredDownload = false;
         offer = null;
         data = hash = uiFrame = null;
         uiOffset = 0;
@@ -446,6 +448,7 @@ final class ClientContent {
         if (consentRevoked) return false;
         if (!requested) {
             requested = true;
+            send("ready-required-aware");
             send("ready");
         }
         return !complete;
@@ -552,6 +555,9 @@ final class ClientContent {
         if (data != null && offer != null) send("cancel/" + offer);
         complete = true;
         data = hash = null;
+        if (requiredDownload && session != null && session.isConnected())
+            session.disconnect(Component.literal(promptText("This server requires the ServerLayer download.",
+                "Deze server vereist de ServerLayer-download.")));
     }
 
     private void accept(Minecraft minecraft, byte[] bytes) {
@@ -559,7 +565,8 @@ final class ClientContent {
         try {
             ByteBuffer packet = ByteBuffer.wrap(bytes);
             int type = packet.get();
-            if (type == 0) {
+            if (type == 0 || type == ContentWire.REQUIRED_MANIFEST) {
+                requiredDownload = type == ContentWire.REQUIRED_MANIFEST;
                 if (offeredSize != 0 || bytes.length != ContentWire.MANIFEST_SIZE) throw new IOException("Invalid manifest");
                 int size = packet.getInt();
                 int flags = Byte.toUnsignedInt(packet.get());
@@ -637,6 +644,8 @@ final class ClientContent {
         return "nl_nl".equals(Minecraft.getInstance().getLanguageManager().getSelected()) ? dutch : english;
     }
 
+    boolean requiresDownload() { return requiredDownload; }
+
     boolean downloading() { return !complete && data != null; }
 
     boolean awaitingConsent() {
@@ -657,7 +666,9 @@ final class ClientContent {
     void drawConsent(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, int width, int buttonsY) {
         var lines = explanation();
         String size = String.format(Locale.ROOT, "%.2f MB", offeredSize / 1_000_000.0);
-        String heading = promptText("Download server content?", "Serverinhoud downloaden?");
+        String heading = requiredDownload
+            ? promptText("Server content required to join", "Serverinhoud vereist om te spelen")
+            : promptText("Download server content?", "Serverinhoud downloaden?");
         int textWidth = Math.max(font.width(heading), font.width(size));
         for (String line : lines) textWidth = Math.max(textWidth, font.width(line));
         int textHeight = 26 + lines.size() * 11;

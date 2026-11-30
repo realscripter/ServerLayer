@@ -1,5 +1,5 @@
 name: ServerLayer
-version: 0.4.3
+version: "${version}"
 main: io.github.realscripter.serverlayer.ServerLayerPlugin
 api-version: '26.3'
 softdepend: [ViaVersion, ProtocolSupport]
