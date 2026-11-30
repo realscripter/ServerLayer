@@ -807,6 +807,8 @@ final class ClientContent {
     private java.util.List<String> explanation() {
         var lines = new java.util.ArrayList<String>();
         lines.add(promptText("Adds menus, buttons and images.", "Voegt menu’s, knoppen en afbeeldingen toe."));
+        if (fullPackage) lines.add(promptText("Also loads the server's textures and models.",
+            "Laadt ook de textures en modellen van de server."));
         if ((offeredFlags & ContentWire.OPEN_ON_JOIN) != 0)
             lines.add(promptText("Can open a menu after the download.", "Kan na de download zelf een menu openen."));
         if ((offeredFlags & ContentWire.HUD) != 0) lines.add(promptText("Shows information on your screen.", "Toont informatie op je scherm."));
