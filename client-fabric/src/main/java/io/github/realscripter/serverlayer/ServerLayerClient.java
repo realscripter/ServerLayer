@@ -52,14 +52,19 @@ public final class ServerLayerClient implements ClientModInitializer {
         return content == null ? 0 : content.motionBlurStrength(minecraft);
     }
 
+    public static String loadingText(String english, String dutch) {
+        return ClientContent.promptText(english, dutch);
+    }
+
     public static boolean installingServerContent() {
         return content != null && content.installingResourcePack();
     }
 
     public static void disconnectDuringContentLoad() {
-        var client = net.minecraft.client.Minecraft.getInstance();
-        if (installingServerContent() && client.gui.screen() instanceof PreJoinContentScreen screen)
-            screen.onClose();
+        Connection connection = ACTIVE.get();
+        if (!installingServerContent() || connection == null) return;
+        connection.disconnect(net.minecraft.network.chat.Component.translatable("connect.aborted"));
+        connection.handleDisconnection();
     }
 
     public static void drawServerContent(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
