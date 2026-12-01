@@ -56,6 +56,10 @@ public final class ProtocolTest {
         var one = new Handshake(20);
         var two = new Handshake(20);
         byte[] response = Protocol.reply(one.challenge());
+        byte[] otherRelease = response.clone();
+        otherRelease[6] ^= 1;
+        require(!Protocol.matches(one.challenge(), otherRelease));
+        require(!Protocol.matches(one.challenge(), new byte[42]));
         one.accept(response, 19);
         require(one.result().join());
         two.accept(response, 19);

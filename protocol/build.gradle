@@ -13,3 +13,9 @@ tasks.register('packNetworkMod', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'io.github.realscripter.serverlayer.NetworkModPackager'
 }
+
+def releaseVersion = project.version.toString()
+tasks.named('processResources') {
+    inputs.property('releaseVersion', releaseVersion)
+    filesMatching('serverlayer/release.txt') { expand(version: releaseVersion) }
+}

@@ -18,7 +18,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
     private static final int MAX_PENDING = 32;
     private final Semaphore permits = new Semaphore(MAX_PENDING);
     private volatile PlayContent content;
-    private boolean required;
+
     private int timeout;
     private volatile boolean accepting;
     private volatile boolean supportedConnection;
@@ -26,7 +26,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
 
     @Override public void onEnable() {
         saveDefaultConfig();
-        required = getConfig().getBoolean("required", true);
+
         timeout = Math.clamp(getConfig().getInt("timeout-seconds", 10), 1, 10);
         var proxies = YamlConfiguration.loadConfiguration(new java.io.File("config/paper-global.yml"));
         connectionMode = getConfig().getString("connection-mode", "direct");
@@ -49,7 +49,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
 
     @EventHandler public void configure(AsyncPlayerConnectionConfigureEvent event) {
         var connection = event.getConnection();
-        if (!supportedConnection && !required && !content.requiresDownload()) return;
+
         if (!accepting || !supportedConnection) {
             connection.disconnect(Component.text("ServerLayer requires Minecraft 26.3 with a direct connection or authenticated Velocity modern forwarding."));
             return;
@@ -67,7 +67,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
             else handshake.accept(reply, System.nanoTime());
             if (accepting && handshake.result().join())
                 content.configure(connection);
-            if ((required || content.requiresDownload()) && connection.isConnected() &&
+            if (connection.isConnected() &&
                 (!accepting || !handshake.result().join())) {
                 connection.disconnect(compatibilityMessage(reply == null));
             }
@@ -160,7 +160,7 @@ public final class ServerLayerPlugin extends JavaPlugin implements Listener {
         if (args.length == 1 && args[0].equals("log")) { content.log(sender); return true; }
         if (args.length > 1 || (args.length == 1 && !args[0].equals("status") && !args[0].equals("version"))) return false;
         sender.sendMessage("ServerLayer " + getPluginMeta().getVersion() + " · Minecraft " + Protocol.MINECRAFT
-            + " · Required: " + required + " · Connection: " + connectionMode + " · Supported: " + supportedConnection + " · Pending: " + (MAX_PENDING - permits.availablePermits()));
+            + " · Exact client version required · Connection: " + connectionMode + " · Supported: " + supportedConnection + " · Pending: " + (MAX_PENDING - permits.availablePermits()));
         return true;
     }
 }

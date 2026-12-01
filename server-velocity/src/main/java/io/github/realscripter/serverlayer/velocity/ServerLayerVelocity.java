@@ -58,6 +58,43 @@ public final class ServerLayerVelocity {
         }
     }
 
+    private final java.util.concurrent.ConcurrentMap<Player, VersionCheck> versionChecks =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Subscribe
+    public com.velocitypowered.api.event.EventTask verifyVersion(
+            com.velocitypowered.api.event.player.configuration.PlayerConfigurationEvent event) {
+        Player player = event.player();
+        byte[] challenge = io.github.realscripter.serverlayer.Protocol.challenge();
+        var key = net.kyori.adventure.key.Key.key("serverlayer", "proxy-handshake/"
+            + java.util.HexFormat.of().formatHex(challenge));
+        var accepted = new java.util.concurrent.CompletableFuture<Boolean>();
+        var check = new VersionCheck(key, challenge, accepted);
+        versionChecks.put(player, check);
+        player.requestCookie(key);
+        return com.velocitypowered.api.event.EventTask.resumeWhenComplete(accepted.completeOnTimeout(
+            false, 5, java.util.concurrent.TimeUnit.SECONDS).thenAccept(valid -> {
+                versionChecks.remove(player, check);
+                if (!valid && player.isActive()) player.disconnect(net.kyori.adventure.text.Component.text(
+                    "Install ServerLayer " + io.github.realscripter.serverlayer.Protocol.VERSION + " to join this network."));
+            }));
+    }
+
+    @Subscribe
+    public void receiveVersion(com.velocitypowered.api.event.player.CookieReceiveEvent event) {
+        var key = event.getOriginalKey();
+        if (!key.namespace().equals("serverlayer") || !key.value().startsWith("proxy-handshake/")) return;
+        event.setResult(com.velocitypowered.api.event.player.CookieReceiveEvent.ForwardResult.handled());
+        var check = versionChecks.get(event.getPlayer());
+        if (check != null && check.key().equals(key)) {
+            byte[] reply = event.getOriginalData();
+            check.accepted().complete(reply != null && io.github.realscripter.serverlayer.Protocol.matches(check.challenge(), reply));
+        }
+    }
+
+    private record VersionCheck(net.kyori.adventure.key.Key key, byte[] challenge,
+                                java.util.concurrent.CompletableFuture<Boolean> accepted) {}
+
     @Subscribe
     public void receive(PluginMessageEvent event) {
         if (!CHANNEL.equals(event.getIdentifier())) return;

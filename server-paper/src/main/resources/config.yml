@@ -1,4 +1,3 @@
-required: true
 timeout-seconds: 10
 # Use velocity on a Paper backend with authenticated Velocity modern forwarding.
 connection-mode: direct

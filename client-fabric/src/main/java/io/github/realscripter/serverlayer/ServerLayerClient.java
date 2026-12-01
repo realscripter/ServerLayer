@@ -137,15 +137,16 @@ public final class ServerLayerClient implements ClientModInitializer {
     public static boolean answer(Identifier key, Connection connection) {
         if (!key.getNamespace().equals(Protocol.NAMESPACE)) return false;
         String path = key.getPath();
-        if (!path.startsWith(Protocol.COOKIE_PREFIX)) return false;
+        boolean proxy = path.startsWith(Protocol.PROXY_COOKIE_PREFIX);
+        if (!proxy && !path.startsWith(Protocol.COOKIE_PREFIX)) return false;
         byte[] reply = null;
         try {
-            String frame = path.substring(Protocol.COOKIE_PREFIX.length());
+            String frame = path.substring((proxy ? Protocol.PROXY_COOKIE_PREFIX : Protocol.COOKIE_PREFIX).length());
             if (frame.length() == Protocol.PACKET_SIZE * 2) {
                 byte[] response = Protocol.reply(HexFormat.of().parseHex(frame));
                 Connection current = ACTIVE.get();
                 if (current != null && !current.isConnected()) ACTIVE.compareAndSet(current, null);
-                if (ACTIVE.compareAndSet(null, connection)) reply = response;
+                if (proxy || ACTIVE.compareAndSet(null, connection)) reply = response;
             }
         } catch (IllegalArgumentException ignored) {
             // A short response distinguishes an incompatible mod from a vanilla client.

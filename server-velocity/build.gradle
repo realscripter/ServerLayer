@@ -6,6 +6,6 @@ dependencies {
 jar {
     archiveBaseName = 'serverlayer-velocity'
     from(project(':protocol').sourceSets.main.output) {
-        include '**/NetworkModWire*.class', '**/NetworkModPackage*.class'
+        include '**/NetworkModWire*.class', '**/NetworkModPackage*.class', '**/Protocol.class', 'serverlayer/release.txt'
     }
 }
