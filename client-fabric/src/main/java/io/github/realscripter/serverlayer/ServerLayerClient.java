@@ -30,10 +30,20 @@ public final class ServerLayerClient implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient() {
+        var controls = net.minecraft.client.KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, "controls"));
         emergencyDisconnect = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
             new net.minecraft.client.KeyMapping("key.serverlayer.emergency_disconnect",
                 com.mojang.blaze3d.platform.InputConstants.KEY_F9,
-                net.minecraft.client.KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Protocol.NAMESPACE, "controls"))));
+                controls));
+        var contentOverview = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
+            new net.minecraft.client.KeyMapping("key.serverlayer.content_overview",
+                com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(),
+                controls));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (contentOverview.consumeClick()) {
+                if (content != null && content.connected(client)) ProtectedControls.openContentOverview(client, content);
+            }
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
             ACTIVE.compareAndSet(listener.getConnection(), null));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

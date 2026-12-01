@@ -1,4 +1,5 @@
 {
   "key.category.serverlayer.controls": "ServerLayer",
-  "key.serverlayer.emergency_disconnect": "Emergency disconnect"
+  "key.serverlayer.emergency_disconnect": "Emergency disconnect",
+  "key.serverlayer.content_overview": "Server content overview"
 }

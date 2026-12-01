@@ -1,4 +1,5 @@
 {
   "key.category.serverlayer.controls": "ServerLayer",
-  "key.serverlayer.emergency_disconnect": "Verbinding direct verbreken"
+  "key.serverlayer.emergency_disconnect": "Verbinding direct verbreken",
+  "key.serverlayer.content_overview": "Overzicht serverinhoud"
 }

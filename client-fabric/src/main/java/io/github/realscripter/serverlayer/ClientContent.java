@@ -1,5 +1,8 @@
 package io.github.realscripter.serverlayer;
 
+import io.github.realscripter.serverlayer.api.ClientSession;
+import io.github.realscripter.serverlayer.api.ClientSession.Capability;
+
 import io.github.realscripter.serverlayer.api.Ui;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -27,6 +30,8 @@ final class ClientContent {
     private byte decision;
     private boolean consentRevoked;
     private boolean requiredDownload;
+    private final ClientExtensions extensions = new ClientExtensions();
+    private boolean extensionsActive;
     private boolean fullPackage;
     private boolean installingPack;
     private Identifier resultRequest;
@@ -426,6 +431,8 @@ final class ClientContent {
     void pauseOpened() { pendingUi = null; pendingToken = null; pendingProgress.clear(); pendingLabels.clear(); resumeUiAt = System.nanoTime() + 10_000_000_000L; }
 
     private void resetTransfer() {
+        extensionsActive = false;
+        extensions.stop();
         stopAudio();
         nextMusic = nextShortSound = nextParticles = 0;
         requested = complete = hideVanilla = false;
@@ -544,6 +551,10 @@ final class ClientContent {
         }
         if (consentRevoked) return;
         configuring = false;
+        if (complete && packedUi != null && !extensionsActive) {
+            extensionsActive = true;
+            extensions.activate(describeExtensionSession());
+        }
         if (complete && (minecraft.gui.screen() == null || minecraft.gui.screen() instanceof CanvasScreen) && pendingUi != null) {
             if (System.nanoTime() - lastAutomaticOpen < 500_000_000L) { pendingUi = null; return; }
             UUID token = pendingToken;
@@ -560,6 +571,19 @@ final class ClientContent {
             pendingProgress.clear();
             pendingLabels.clear();
         }
+    }
+
+    private ClientSession describeExtensionSession() {
+        var capabilities = java.util.EnumSet.of(Capability.MENUS);
+        if (allows(ContentWire.OPEN_ON_JOIN)) capabilities.add(Capability.AUTO_OPEN_MENU);
+        if (allows(ContentWire.HUD)) capabilities.add(Capability.HUD);
+        if (allows(ContentWire.CAMERA)) capabilities.add(Capability.CAMERA_EFFECTS);
+        if (allows(ContentWire.MUSIC)) capabilities.add(Capability.MUSIC);
+        if (allows(ContentWire.FEEDBACK)) capabilities.add(Capability.FEEDBACK);
+        if (allows(ContentWire.PARTICLES)) capabilities.add(Capability.PARTICLES);
+        if (allows(ContentWire.POSITIONAL_SOUND)) capabilities.add(Capability.POSITIONAL_SOUND);
+        if (fullPackage) capabilities.add(Capability.RESOURCE_PACK);
+        return new ClientSession(packageName, packageDescription, offeredSize, capabilities);
     }
 
     boolean hasContentConsent() {
