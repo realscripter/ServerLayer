@@ -6,3 +6,10 @@ tasks.register('protocolTest', JavaExec) {
 check.dependsOn protocolTest
 test { failOnNoDiscoveredTests = false }
 dependencies { implementation project(":developer-api") }
+
+tasks.register('packNetworkMod', JavaExec) {
+    group = 'distribution'
+    description = 'Packs a compiled WebAssembly module and optional assets into a Velocity network mod JAR.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.realscripter.serverlayer.NetworkModPackager'
+}

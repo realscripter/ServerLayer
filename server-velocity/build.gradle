@@ -1,0 +1,11 @@
+repositories { maven { url = 'https://repo.papermc.io/repository/maven-public/' } }
+dependencies {
+    compileOnly 'com.velocitypowered:velocity-api:4.3.2-SNAPSHOT'
+    implementation project(':protocol')
+}
+jar {
+    archiveBaseName = 'serverlayer-velocity'
+    from(project(':protocol').sourceSets.main.output) {
+        include '**/NetworkModWire*.class', '**/NetworkModPackage*.class'
+    }
+}

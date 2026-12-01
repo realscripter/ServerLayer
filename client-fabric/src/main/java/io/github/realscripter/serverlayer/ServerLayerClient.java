@@ -13,6 +13,7 @@ public final class ServerLayerClient implements ClientModInitializer {
     private static final AtomicReference<Connection> ACTIVE = new AtomicReference<>();
 
     private static ClientContent content;
+    private static NetworkModClient networkMods;
     private static net.minecraft.client.KeyMapping emergencyDisconnect;
 
     public static boolean handleEmergencyKey(net.minecraft.client.Minecraft minecraft, net.minecraft.client.input.KeyEvent key) {
@@ -21,8 +22,10 @@ public final class ServerLayerClient implements ClientModInitializer {
             && disconnect(minecraft);
     }
 
+    static NetworkModClient networkMods() { return networkMods; }
+
     static boolean disconnect(net.minecraft.client.Minecraft minecraft) {
-        if (content == null || !content.connected(minecraft)) return false;
+        if (content == null || !content.connected(minecraft)) return networkMods != null && networkMods.disconnect(minecraft);
         content.terminateSession();
         ACTIVE.set(null);
         minecraft.disconnectFromWorld(net.minecraft.network.chat.Component.literal("Disconnected from ServerLayer."));
@@ -51,6 +54,7 @@ public final class ServerLayerClient implements ClientModInitializer {
             if (current != null && !current.isConnected()) ACTIVE.compareAndSet(current, null);
         });
         content = new ClientContent(ACTIVE::get);
+        networkMods = NetworkModClient.install();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(client -> ReleaseUpdates.start());
     }
 

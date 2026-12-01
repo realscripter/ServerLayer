@@ -16,8 +16,12 @@ final class ProtectedControls {
 
     static void install(ClientContent content) {
         ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) -> {
-            if (!content.connected(minecraft) || !(screen instanceof PauseScreen || screen instanceof ProtectedScreen)) return;
-            if (screen instanceof PauseScreen) content.pauseOpened();
+            boolean paper = content.connected(minecraft);
+            var network = ServerLayerClient.networkMods();
+            boolean networkActive = network != null && network.active(minecraft);
+            if (!(screen instanceof PauseScreen || screen instanceof ProtectedScreen)) return;
+            if (!paper && !networkActive) return;
+            if (paper && screen instanceof PauseScreen) content.pauseOpened();
             var widgets = Screens.getWidgets(screen);
             if (screen instanceof PauseScreen && content.hideVanilla()) {
                 for (var widget : widgets) {
@@ -32,6 +36,20 @@ final class ProtectedControls {
             widgets.add(Button.builder(Component.literal("Disconnect"), button -> {
                 ServerLayerClient.disconnect(minecraft);
             }).bounds(x, height - 30, 101, 20).build());
+            if (screen instanceof PauseScreen && height >= 130 && network != null && network.canOpenMenu(minecraft)) {
+                widgets.add(Button.builder(Component.translatable("key.serverlayer.network_menu"),
+                    button -> network.openMenu(minecraft)).bounds(x, height - 69, 101, 20).build());
+            }
+            if (screen instanceof PauseScreen && networkActive) {
+                int revokeWidth = 140;
+                if (width >= 270) {
+                    widgets.add(Button.builder(Component.translatable("serverlayer.network.stop"),
+                        button -> network.revoke(minecraft)).bounds(8, height - 30, revokeWidth, 20).build());
+                } else if (height >= 154) {
+                    widgets.add(Button.builder(Component.translatable("serverlayer.network.stop"),
+                        button -> network.revoke(minecraft)).bounds(x, height - 93, 101, 20).build());
+                }
+            }
             ScreenEvents.afterExtract(screen).register((current, graphics, mx, my, tick) -> {
                 graphics.nextStratum();
                 graphics.centeredText(Screens.getFont(screen), "ServerLayer", x + 50, height - 43, 0xFF8DDCF5);

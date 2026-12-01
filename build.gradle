@@ -3,7 +3,7 @@ plugins {
 }
 allprojects {
     group = 'io.github.realscripter.serverlayer'
-    version = '0.4.22'
+    version = '0.4.23'
 }
 subprojects {
     apply plugin: 'java'
@@ -18,8 +18,12 @@ subprojects {
 tasks.named('check') { dependsOn subprojects.collect { it.path + ':check' } }
 tasks.named('assemble') { dependsOn subprojects.collect { it.path + ':assemble' } }
 
-configure([project(':client-fabric'), project(':server-paper')]) {
-    def metadata = name == 'client-fabric' ? 'fabric.mod.json' : 'plugin.yml'
+configure([project(':client-fabric'), project(':server-paper'), project(':server-velocity')]) {
+    def metadata = [
+        'client-fabric': 'fabric.mod.json',
+        'server-paper': 'plugin.yml',
+        'server-velocity': 'velocity-plugin.json'
+    ][name]
     def releaseVersion = project.version.toString()
     tasks.named('processResources') {
         inputs.property('releaseVersion', releaseVersion)

@@ -1,5 +1,15 @@
 {
   "key.category.serverlayer.controls": "ServerLayer",
   "key.serverlayer.emergency_disconnect": "Verbinding direct verbreken",
-  "key.serverlayer.content_overview": "Overzicht serverinhoud"
+  "key.serverlayer.content_overview": "Overzicht serverinhoud",
+  "key.serverlayer.network_menu": "Netwerkmodmenu",
+  "serverlayer.network.stop": "Stop netwerkmod",
+  "serverlayer.network.progress": "Netwerkmod downloaden: %s%%",
+  "serverlayer.network.timeout": "De download van de netwerkmod is verlopen.",
+  "serverlayer.network.invalid": "ServerLayer kon de netwerkmod niet laden.",
+  "serverlayer.network.preparing": "Netwerkmod voorbereiden…",
+  "serverlayer.network.consent.title": "ServerLayer-netwerkmod",
+  "serverlayer.network.consent.details": "Server: %s\nDownload: %s MiB · SHA-256: %s…\nDeze mod kan een HUD en een eigen menu tekenen. De mod ontvangt alleen invoer in dat menu.",
+  "serverlayer.network.consent.allow": "Mod toestaan",
+  "serverlayer.network.consent.skip": "Mod overslaan"
 }

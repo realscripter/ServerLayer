@@ -1,5 +1,15 @@
 {
   "key.category.serverlayer.controls": "ServerLayer",
   "key.serverlayer.emergency_disconnect": "Emergency disconnect",
-  "key.serverlayer.content_overview": "Server content overview"
+  "key.serverlayer.content_overview": "Server content overview",
+  "key.serverlayer.network_menu": "Network mod menu",
+  "serverlayer.network.stop": "Stop network mod",
+  "serverlayer.network.progress": "Downloading network mod: %s%%",
+  "serverlayer.network.timeout": "The network mod download timed out.",
+  "serverlayer.network.invalid": "ServerLayer could not load the network mod.",
+  "serverlayer.network.preparing": "Preparing network mod…",
+  "serverlayer.network.consent.title": "ServerLayer network mod",
+  "serverlayer.network.consent.details": "Server: %s\nDownload: %s MiB · SHA-256: %s…\nThis mod can draw a HUD and a custom menu. It receives input only inside that menu.",
+  "serverlayer.network.consent.allow": "Allow mod",
+  "serverlayer.network.consent.skip": "Skip mod"
 }

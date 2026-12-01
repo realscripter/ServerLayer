@@ -7,3 +7,4 @@ pluginManagement {
 rootProject.name = 'ServerLayer'
 include 'protocol', 'client-fabric', 'server-paper'
 include 'developer-api'
+include 'server-velocity'

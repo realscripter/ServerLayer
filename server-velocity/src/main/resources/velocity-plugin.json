@@ -1,0 +1,6 @@
+{
+  "id": "serverlayer",
+  "name": "ServerLayer",
+  "version": "${version}",
+  "main": "io.github.realscripter.serverlayer.velocity.ServerLayerVelocity"
+}

@@ -27,3 +27,9 @@ loom {
 
 dependencies { implementation project(':developer-api') }
 jar { from project(':developer-api').sourceSets.main.output }
+
+dependencies {
+    implementation 'com.dylibso.chicory:runtime:1.7.5'
+    include 'com.dylibso.chicory:runtime:1.7.5'
+    include 'com.dylibso.chicory:wasm:1.7.5'
+}
