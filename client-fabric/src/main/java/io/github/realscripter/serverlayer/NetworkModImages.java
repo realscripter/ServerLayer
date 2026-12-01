@@ -18,14 +18,14 @@ final class NetworkModImages {
 
     NetworkModImages(NetworkModPackage pack) throws IOException {
         var decoded = new ArrayList<Image>();
-        int remaining = 1_048_576;
+        int remaining = 8_388_608;
         for (String name : pack.pngAssets()) {
             byte[] data = pack.asset(name);
             var reader = javax.imageio.ImageIO.getImageReadersByFormatName("PNG").next();
             try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(new ByteArrayInputStream(data))) {
                 reader.setInput(input, true, true);
                 int width = reader.getWidth(0), height = reader.getHeight(0);
-                if (width < 1 || height < 1 || width > 512 || height > 512 || width * height > remaining) {
+                if (width < 1 || height < 1 || width > 4096 || height > 4096 || width * height > remaining) {
                     throw new IOException("Network mod image pixel budget exceeded");
                 }
                 remaining -= width * height;
@@ -39,7 +39,7 @@ final class NetworkModImages {
         textures = new Identifier[images.size()];
     }
 
-    void draw(GuiGraphicsExtractor graphics, NetworkModRuntime.Picture picture) {
+    void draw(GuiGraphicsExtractor graphics, NetworkModRuntime.Picture picture, int opacity) {
         int index = picture.index();
         if (index < 0 || index >= images.size() || picture.width() <= 0 || picture.height() <= 0
             || picture.width() > 4096 || picture.height() > 4096
@@ -71,7 +71,7 @@ final class NetworkModImages {
             pose.translate(picture.x(), picture.y());
             pose.scale((float) picture.width() / source.width(), (float) picture.height() / source.height());
             graphics.blit(RenderPipelines.GUI_TEXTURED, textures[index], 0, 0, source.x(), source.y(),
-                source.width(), source.height(), image.width(), image.height());
+                source.width(), source.height(), image.width(), image.height(), (opacity << 24) | 0xFFFFFF);
         } finally {
             pose.popMatrix();
         }

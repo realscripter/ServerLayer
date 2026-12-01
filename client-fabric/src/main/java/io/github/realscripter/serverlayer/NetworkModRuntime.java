@@ -12,11 +12,12 @@ import java.util.List;
 final class NetworkModRuntime {
     private static final int MAX_PAGES = 64;
     private static final int MAX_INSTRUCTIONS = 25_000;
-    private static final int MAX_DRAW_COMMANDS = 128;
+    private static final int MAX_DRAW_COMMANDS = 512;
     private static final long[] VOID = new long[0];
     private final ArrayList<DrawCommand> commands = new ArrayList<>();
     private final Instance instance;
     private int instructions;
+    private long frameStarted;
     private final boolean interactive;
     private final boolean keyboard;
     private final boolean clickable;
@@ -26,6 +27,7 @@ final class NetworkModRuntime {
     private final boolean tickCallback;
 
     NetworkModRuntime(NetworkModPackage pack) {
+        frameStarted = System.nanoTime();
         var module = Parser.parse(pack.module());
         var exports = module.exportSection();
         boolean menu = false;
@@ -104,6 +106,14 @@ final class NetworkModRuntime {
                 commands.add(new ResetClip());
                 return VOID;
             });
+        var opacity = new HostFunction("serverlayer", "opacity", List.of(ValType.I32), List.of(),
+            (ignored, args) -> {
+                if (commands.size() >= MAX_DRAW_COMMANDS) throw new IllegalStateException("Too many HUD draw commands");
+                commands.add(new Opacity(Math.clamp((int) args[0], 0, 255)));
+                return VOID;
+            });
+        var milliseconds = new HostFunction("serverlayer", "time_ms", List.of(), List.of(ValType.I32),
+            (ignored, args) -> new long[] { (int) ((System.nanoTime() - frameStarted) / 1_000_000L) });
         var text = new HostFunction("serverlayer", "text", Collections.nCopies(5, ValType.I32),
             List.of(), (wasm, args) -> {
                 if (commands.size() >= MAX_DRAW_COMMANDS) throw new IllegalStateException("Too many HUD draw commands");
@@ -120,7 +130,7 @@ final class NetworkModRuntime {
             });
         instructions = MAX_INSTRUCTIONS;
         instance = Instance.builder(module).withStart(false)
-            .withImportValues(ImportValues.builder().addFunction(rectangle, gradient, text, image, sprite, clip, resetClip).build())
+            .withImportValues(ImportValues.builder().addFunction(rectangle, gradient, text, image, sprite, clip, resetClip, opacity, milliseconds).build())
             .withUnsafeExecutionListener((instruction, stack) -> {
                 if (--instructions < 0) throw new IllegalStateException("Network mod instruction limit reached");
             }).build();
@@ -181,7 +191,8 @@ final class NetworkModRuntime {
         }
     }
 
-    sealed interface DrawCommand permits Rectangle, Gradient, Text, Picture, Clip, ResetClip {}
+    sealed interface DrawCommand permits Rectangle, Gradient, Text, Picture, Clip, ResetClip, Opacity {}
+    record Opacity(int alpha) implements DrawCommand {}
     record Clip(int left, int top, int right, int bottom) implements DrawCommand {}
     record ResetClip() implements DrawCommand {}
     record Rectangle(int left, int top, int right, int bottom, int argb) implements DrawCommand {}

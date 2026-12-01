@@ -58,10 +58,17 @@ Export `world_changed(present: i32)` optionally. It runs once at runtime activat
 
 Export `tick(elapsed_ticks: i32)` optionally for updates that should run even while the HUD is hidden. It runs once per client tick while the approved runtime is active and a play connection is available. The tick counter is relative to the network session and may advance during a world transition. Issue draw commands from render callbacks.
 
-Use `serverlayer.image(index: i32, x: i32, y: i32, width: i32, height: i32)` to draw a packaged PNG. Indices start at zero and follow lexicographic order of relative PNG paths. Images may be up to 512 × 512 pixels each and one megapixel in total. The client releases uploaded textures when the runtime stops.
+Use `serverlayer.image(index: i32, x: i32, y: i32, width: i32, height: i32)` to draw a packaged PNG. Indices start at zero and follow lexicographic order of relative PNG paths. Images may be up to 4096 pixels per axis and 8,388,608 pixels across all images. The client releases uploaded textures when the runtime stops.
 To draw a region of a PNG, import `serverlayer.sprite(index: i32, x: i32, y: i32, width: i32, height: i32, source_x: i32, source_y: i32, source_width: i32, source_height: i32)`. Source coordinates are image pixels. A region outside the image is skipped. Use the same image index with different source regions to animate or draw icons.
 
 
 Export `scroll(x: i32, y: i32, horizontal: i32, vertical: i32)` optionally for scrolling. Each scroll unit is 1024 and each axis is bounded to 16 units per event. Minecraft widgets handle input first, and scroll input is limited to the mod canvas.
 
 Use `serverlayer.clip(left: i32, top: i32, right: i32, bottom: i32)` to restrict subsequent drawing to a region of the canvas. `serverlayer.reset_clip()` restores the canvas bounds. Each clip replaces the previous custom region, and the renderer resets clipping after every frame.
+
+### Fades and animation
+
+- Import `serverlayer.time_ms() -> i32` for elapsed milliseconds since runtime initialization. Use it in a render callback for frame-rate-independent motion, fades and sprite sequences. Keep animation start times in module globals.
+- Import `serverlayer.opacity(alpha: i32)` to multiply the opacity of subsequent rectangles, gradients, text and PNGs. Values run from 0 to 255. Each frame starts at 255. Set 255 again to end a fade group.
+- Each frame can submit up to 512 drawing commands. The package still has a 16 MiB compressed size limit.
+- To fade an image in over 300 ms, compute `clamp((time_ms() - start_ms) * 255 / 300, 0, 255)`, pass that to `opacity`, draw the image, then restore opacity to 255.

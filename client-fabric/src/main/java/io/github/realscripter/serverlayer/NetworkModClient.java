@@ -118,6 +118,7 @@ final class NetworkModClient {
         graphics.enableScissor(0, 0, width, height);
         boolean customClip = false;
         boolean emptyClip = false;
+        int opacity = 255;
         try {
             var font = Minecraft.getInstance().font;
             for (var command : runtime.frame(width, height, ticks, menu, pointerX, pointerY)) {
@@ -138,25 +139,30 @@ final class NetworkModClient {
                     customClip = emptyClip = false;
                     continue;
                 }
-                if (emptyClip) continue;
+                if (command instanceof NetworkModRuntime.Opacity change) {
+                    opacity = change.alpha();
+                    continue;
+                }
+                if (emptyClip || opacity == 0) continue;
                 switch (command) {
+                    case NetworkModRuntime.Opacity ignored -> throw new AssertionError();
                     case NetworkModRuntime.Clip ignored -> throw new AssertionError();
                     case NetworkModRuntime.ResetClip ignored -> throw new AssertionError();
                     case NetworkModRuntime.Rectangle rect ->
                         graphics.fill(Math.clamp(rect.left(), 0, width), Math.clamp(rect.top(), 0, height),
-                            Math.clamp(rect.right(), 0, width), Math.clamp(rect.bottom(), 0, height), rect.argb());
+                            Math.clamp(rect.right(), 0, width), Math.clamp(rect.bottom(), 0, height), withOpacity(rect.argb(), opacity));
                     case NetworkModRuntime.Gradient gradient -> {
                         int left = Math.clamp(gradient.left(), 0, width), top = Math.clamp(gradient.top(), 0, height);
                         int right = Math.clamp(gradient.right(), 0, width), bottom = Math.clamp(gradient.bottom(), 0, height);
                         if (left < right && top < bottom) {
-                            graphics.fillGradient(left, top, right, bottom, gradient.topArgb(), gradient.bottomArgb());
+                            graphics.fillGradient(left, top, right, bottom, withOpacity(gradient.topArgb(), opacity), withOpacity(gradient.bottomArgb(), opacity));
                         }
                     }
-                    case NetworkModRuntime.Picture picture -> images.draw(graphics, picture);
+                    case NetworkModRuntime.Picture picture -> images.draw(graphics, picture, opacity);
                     case NetworkModRuntime.Text text -> {
                         if (text.x() >= 0 && text.x() < width && text.y() >= 0 && text.y() < height) {
                             graphics.text(font, font.plainSubstrByWidth(text.label(), width - text.x()),
-                                text.x(), text.y(), text.argb());
+                                text.x(), text.y(), withOpacity(text.argb(), opacity));
                         }
                     }
                 }
@@ -167,6 +173,10 @@ final class NetworkModClient {
             if (customClip) graphics.disableScissor();
             graphics.disableScissor();
         }
+    }
+
+    private static int withOpacity(int argb, int opacity) {
+        return (argb & 0xFFFFFF) | (((argb >>> 24) * opacity + 127) / 255 << 24);
     }
 
     private void stopRuntime(Throwable failure) {
