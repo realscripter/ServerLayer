@@ -35,6 +35,12 @@ public final class UiBuilder {
         return layer(new Ui.Tooltip(r.x(), r.y(), r.width(), r.height(), text));
     }
 
+    public UiBuilder roundedPanel(UiRect r, UiColor top, UiColor bottom, UiColor border,
+                                  int radius, int borderWidth, boolean replaceBackground) {
+        return layer(new Ui.RoundedPanel(r.x(), r.y(), r.width(), r.height(),
+            top.argb(), bottom.argb(), border.argb(), radius, borderWidth, replaceBackground));
+    }
+
     public UiBuilder borderedPanel(UiRect r, UiColor top, UiColor bottom, UiColor border) {
         return layer(new Ui.Panel(r.x(), r.y(), r.width(), r.height(), top.argb(), bottom.argb(), border.argb()));
     }

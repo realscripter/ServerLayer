@@ -7,6 +7,10 @@ import java.util.Arrays;
 public final class ProtocolTest {
     public static void main(String[] args) throws java.io.IOException {
         checkNewMenuLayers();
+        var panel = new Ui.RoundedPanel(100, 100, 800, 700, 0x40112233, 0x80334455,
+            0xFF000000, 18, 3, true);
+        var rounded = new Ui("Rounded panel", java.util.List.of(panel));
+        require(rounded.equals(ContentWire.decode(ContentWire.encode(rounded))));
         var hud = java.util.List.of(new HudWire.Row("Coins: 50", -1), new HudWire.Row("Quest", 450));
         byte[] hudPacket = HudWire.encode(hud);
         if (!HudWire.decode(hudPacket).equals(hud)) throw new AssertionError("HUD round trip failed");

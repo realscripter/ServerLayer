@@ -18,6 +18,29 @@ public record UiRect(int x, int y, int width, int height) {
         return new UiRect(x + amount, y + amount, width - amount * 2, height - amount * 2);
     }
 
+    public UiRect inset(int top, int right, int bottom, int left) {
+        if (top < 0 || right < 0 || bottom < 0 || left < 0
+            || left > width || right > width - left || top > height || bottom > height - top)
+            throw new IllegalArgumentException("Insets exceed rectangle");
+        return new UiRect(x + left, y + top, width - left - right, height - top - bottom);
+    }
+
+    /** Places a rectangle inside this one using independent horizontal and vertical alignment. */
+    public UiRect align(int childWidth, int childHeight, Ui.Align horizontal, Ui.Align vertical) {
+        if (childWidth < 0 || childHeight < 0 || childWidth > width || childHeight > height)
+            throw new IllegalArgumentException("Child exceeds rectangle");
+        return new UiRect(x + offset(width - childWidth, horizontal),
+            y + offset(height - childHeight, vertical), childWidth, childHeight);
+    }
+
+    private static int offset(int free, Ui.Align align) {
+        return switch (align) {
+            case LEFT -> 0;
+            case CENTER -> free / 2;
+            case RIGHT -> free;
+        };
+    }
+
     public List<UiRect> rows(int count, int gutter) { return divide(count, gutter, false); }
     public List<UiRect> columns(int count, int gutter) { return divide(count, gutter, true); }
 

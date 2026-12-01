@@ -72,3 +72,8 @@ Use `serverlayer.clip(left: i32, top: i32, right: i32, bottom: i32)` to restrict
 - Import `serverlayer.opacity(alpha: i32)` to multiply the opacity of subsequent rectangles, gradients, text and PNGs. Values run from 0 to 255. Each frame starts at 255. Set 255 again to end a fade group.
 - Each frame can submit up to 512 drawing commands. The package still has a 16 MiB compressed size limit.
 - To fade an image in over 300 ms, compute `clamp((time_ms() - start_ms) * 255 / 300, 0, 255)`, pass that to `opacity`, draw the image, then restore opacity to 255.
+## Rounded Canvas panels
+
+Use `UiBuilder.roundedPanel(bounds, top, bottom, border, radius, borderWidth, replaceBackground)`. Bounds are normalized canvas coordinates. Radius and border width are logical GUI pixels. Supply a separate ARGB value for the border, for example `FF000000` for opaque black alongside partially transparent fill colors. Setting `replaceBackground` skips the default Canvas backdrop.
+
+The archive directive is `rounded-panel|x|y|width|height|topArgb|bottomArgb|borderArgb|radius|borderWidth|replaceBackground`. Use `UiRect.inset(top, right, bottom, left)` for padding and `UiRect.align(width, height, horizontal, vertical)` to position child bounds. Vertical alignment uses LEFT for top and RIGHT for bottom. Existing `panel` entries retain their original rendering. Rounded panels require the matching updated Paper plugin and Fabric client.

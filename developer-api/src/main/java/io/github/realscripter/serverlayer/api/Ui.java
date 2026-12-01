@@ -24,7 +24,7 @@ public record Ui(String title, List<Layer> layers) {
         if (pixels > 24000) throw new IllegalArgumentException("UI texture budget exceeded");
     }
 
-    public sealed interface Layer permits Box, Label, Control, Image, Progress, Countdown, ItemPreview, TextBlock, Tooltip, Panel, Sprite, Choice { }
+    public sealed interface Layer permits Box, Label, Control, Image, Progress, Countdown, ItemPreview, TextBlock, Tooltip, Panel, RoundedPanel, Sprite, Choice { }
 
     public sealed interface Control extends Layer permits Button, Checkbox {
         int id();
@@ -94,6 +94,16 @@ public record Ui(String title, List<Layer> layers) {
 
     public record Tooltip(int x, int y, int width, int height, String text) implements Layer {
         public Tooltip { area(x, y, width, height); Ui.text(text); }
+    }
+
+    /** Radius and border width are in logical GUI pixels. Colors use independent ARGB alpha. */
+    public record RoundedPanel(int x, int y, int width, int height, int topArgb, int bottomArgb,
+                               int borderArgb, int radius, int borderWidth, boolean replaceBackground) implements Layer {
+        public RoundedPanel {
+            area(x, y, width, height);
+            if (radius < 0 || radius > 64 || borderWidth < 0 || borderWidth > 16)
+                throw new IllegalArgumentException("Invalid rounded panel edge");
+        }
     }
 
     public record Panel(int x, int y, int width, int height, int topArgb, int bottomArgb, int borderArgb) implements Layer {

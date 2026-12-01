@@ -35,7 +35,7 @@ final class UiArchive {
         int imagePixels = 0;
         for (String line : text.lines().toList()) {
             if (line.isBlank() || line.startsWith("#")) continue;
-            String[] p = line.split("\\|", line.startsWith("sprite|") || line.startsWith("choice|") ? 9 : 8);
+            String[] p = line.split("\\|", line.startsWith("rounded-panel|") ? 11 : line.startsWith("sprite|") || line.startsWith("choice|") ? 9 : 8);
             if (layers.size() >= 128) throw new IllegalArgumentException("Too many layers");
             switch (p[0]) {
                 case "title" -> { check(p, 2); title = p[1]; }
@@ -68,6 +68,12 @@ final class UiArchive {
                 case "tooltip" -> {
                     check(p, 6);
                     layers.add(new Ui.Tooltip(num(p,1), num(p,2), num(p,3), num(p,4), p[5]));
+                }
+                case "rounded-panel" -> {
+                    check(p, 11);
+                    if (!p[10].equals("true") && !p[10].equals("false")) throw new IOException("Invalid background flag");
+                    layers.add(new Ui.RoundedPanel(num(p,1), num(p,2), num(p,3), num(p,4), color(p[5]),
+                        color(p[6]), color(p[7]), num(p,8), num(p,9), Boolean.parseBoolean(p[10])));
                 }
                 case "panel" -> {
                     check(p, 8);

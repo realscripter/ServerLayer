@@ -120,6 +120,16 @@ public final class ContentWire {
                         coords(out, tooltip.x(), tooltip.y(), tooltip.width(), tooltip.height());
                         out.writeUTF(tooltip.text());
                     }
+                    case Ui.RoundedPanel panel -> {
+                        out.writeByte(15);
+                        coords(out, panel.x(), panel.y(), panel.width(), panel.height());
+                        out.writeInt(panel.topArgb());
+                        out.writeInt(panel.bottomArgb());
+                        out.writeInt(panel.borderArgb());
+                        out.writeByte(panel.radius());
+                        out.writeByte(panel.borderWidth());
+                        out.writeBoolean(panel.replaceBackground());
+                    }
                     case Ui.Panel panel -> {
                         out.writeByte(12);
                         coords(out, panel.x(), panel.y(), panel.width(), panel.height());
@@ -213,6 +223,8 @@ public final class ContentWire {
                     if (loop > 1) throw new IOException("Invalid sprite loop flag");
                     yield new Ui.Sprite(sheet, frames, ticks, loop == 1);
                 }
+                case 15 -> new Ui.RoundedPanel(x, y, in.readUnsignedShort(), in.readUnsignedShort(),
+                    in.readInt(), in.readInt(), in.readInt(), in.readUnsignedByte(), in.readUnsignedByte(), in.readBoolean());
                 case 14 -> {
                     int width = in.readUnsignedShort(), height = in.readUnsignedShort();
                     int choices = in.readUnsignedByte(), selected = in.readUnsignedByte();

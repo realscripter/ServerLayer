@@ -14,6 +14,10 @@ import net.minecraft.resources.Identifier;
 
 final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     private final Ui model;
+    private final boolean replaceBackground;
+    private final java.util.Map<Ui.RoundedPanel, PanelTexture> roundedTextures = new java.util.HashMap<>();
+
+    private record PanelTexture(Identifier id, int width, int height) {}
     private final String[] labelValues = new String[128];
 
     void updateLabel(int index, String text) {
@@ -45,6 +49,8 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     CanvasScreen(Ui model, UUID handle, IntConsumer action, Runnable dismiss, java.util.function.BooleanSupplier reducedMotion) {
         super(Component.literal(model.title()));
         this.model = model;
+        replaceBackground = model.layers().stream().anyMatch(layer ->
+            layer instanceof Ui.RoundedPanel panel && panel.replaceBackground());
         this.handle = handle;
         this.dismiss = dismiss;
         this.reducedMotion = reducedMotion;
@@ -57,6 +63,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     boolean matches(UUID expected) { return expected.equals(handle); }
 
     @Override protected void init() {
+        releasePanels();
         wrappedText.clear();
         for (var layer : model.layers()) {
             if (layer instanceof Ui.Image image && !textures.containsKey(image)) createTexture(image);
@@ -150,7 +157,92 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
     @Override public void removed() {
         for (var texture : textures.values()) minecraft.getTextureManager().release(texture);
         textures.clear();
+        releasePanels();
         super.removed();
+    }
+
+    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
+        if (!replaceBackground) super.extractBackground(graphics, mx, my, tick);
+    }
+
+    private void releasePanels() {
+        for (var texture : roundedTextures.values()) minecraft.getTextureManager().release(texture.id());
+        roundedTextures.clear();
+    }
+
+    private void drawRoundedPanel(GuiGraphicsExtractor graphics, Ui.RoundedPanel panel) {
+        int left = x(panel.x()), top = y(panel.y());
+        int w = x(panel.x() + panel.width()) - left, h = y(panel.y() + panel.height()) - top;
+        if (w <= 0 || h <= 0) return;
+        var texture = roundedTextures.computeIfAbsent(panel, key -> bakePanel(key, w, h));
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(left, top);
+            pose.scale((float) w / texture.width(), (float) h / texture.height());
+            graphics.blit(RenderPipelines.GUI_TEXTURED, texture.id(), 0, 0, 0f, 0f,
+                texture.width(), texture.height(), texture.width(), texture.height());
+        } finally {
+            pose.popMatrix();
+        }
+    }
+
+    private PanelTexture bakePanel(Ui.RoundedPanel panel, int w, int h) {
+        long count = model.layers().stream().filter(Ui.RoundedPanel.class::isInstance).count();
+        double scale = Math.min(2, Math.sqrt(2_000_000.0 / (count * w * h)));
+        int tw = Math.max(1, (int) (w * scale)), th = Math.max(1, (int) (h * scale));
+        double radius = Math.min(panel.radius(), Math.min(w, h) / 2.0);
+        double edge = Math.min(panel.borderWidth(), Math.min(w, h) / 2.0);
+        var pixels = new NativeImage(tw, th, false);
+        for (int row = 0; row < th; row++) {
+            double py = (row + 0.5) * h / th;
+            double blend = py / h;
+            int fill = mix(panel.topArgb(), panel.bottomArgb(), blend);
+            for (int col = 0; col < tw; col++) {
+                double px = (col + 0.5) * w / tw;
+                double outer = coverage(px, py, w, h, radius, scale);
+                double inner = w > 2 * edge && h > 2 * edge
+                    ? coverage(px - edge, py - edge, w - 2 * edge, h - 2 * edge, Math.max(0, radius - edge), scale) : 0;
+                inner = Math.min(inner, outer);
+                pixels.setPixel(col, row, composite(fill, panel.borderArgb(), inner, outer - inner));
+            }
+        }
+        var id = Identifier.fromNamespaceAndPath("serverlayer", "panel/" + UUID.randomUUID());
+        var texture = new DynamicTexture(() -> "ServerLayer rounded panel", pixels);
+        try {
+            minecraft.getTextureManager().register(id, texture);
+        } catch (RuntimeException failure) {
+            texture.close();
+            throw failure;
+        }
+        return new PanelTexture(id, tw, th);
+    }
+
+    private static double coverage(double x, double y, double w, double h, double radius, double scale) {
+        double dx = Math.abs(x - w / 2) - (w / 2 - radius);
+        double dy = Math.abs(y - h / 2) - (h / 2 - radius);
+        double distance = Math.hypot(Math.max(0, dx), Math.max(0, dy)) + Math.min(0, Math.max(dx, dy)) - radius;
+        return Math.clamp(0.5 - distance * scale, 0, 1);
+    }
+
+    private static int mix(int top, int bottom, double t) {
+        int result = 0;
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int a = (top >>> shift) & 255, b = (bottom >>> shift) & 255;
+            result |= (int) Math.round(a + (b - a) * t) << shift;
+        }
+        return result;
+    }
+
+    private static int composite(int fill, int border, double fillCoverage, double borderCoverage) {
+        double a = (fill >>> 24) * fillCoverage, b = (border >>> 24) * borderCoverage;
+        double total = a + b;
+        if (total < 0.5) return 0;
+        int result = (int) Math.round(total) << 24;
+        for (int shift = 0; shift < 24; shift += 8) {
+            result |= (int) Math.round((((fill >>> shift) & 255) * a + ((border >>> shift) & 255) * b) / total) << shift;
+        }
+        return result;
     }
 
     private int x(int units) { return units * width / 1000; }
@@ -197,6 +289,7 @@ final class CanvasScreen extends ProtectedControls.ProtectedScreen {
                     if (mx >= x(tip.x()) && mx < x(tip.x() + tip.width()) &&
                         my >= y(tip.y()) && my < y(tip.y() + tip.height())) itemName = Component.literal(tip.text());
                 }
+                case Ui.RoundedPanel panel -> drawRoundedPanel(graphics, panel);
                 case Ui.Panel panel -> {
                     int left = x(panel.x()), top = y(panel.y());
                     int right = x(panel.x() + panel.width()), bottom = y(panel.y() + panel.height());
